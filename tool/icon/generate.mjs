@@ -31,9 +31,12 @@ function svg({ detail, frame, shadow = false }) {
   const full = detail === 'full', small = detail === 'small';
   const band = (x, y, w, h, c) => (small ? '' : `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`);
   const viewBox = frame === 'tight' ? '76 76 872 872' : '0 0 1024 1024';
+  // 絵（付箋の上端 132 から、傾いた本の下端 約 780 まで）は、そのままだと台座の上寄りになる
+  // （上の余白 32、下の余白 約 140）。下へずらし、台座の中で上下の余白をそろえる
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">` +
     (shadow ? '<defs><filter id="s" x="-10%" y="-10%" width="120%" height="125%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity="0.28"/></filter></defs>' : '') +
     `<rect x="100" y="100" width="824" height="824" rx="185" fill="${C.plate}"${shadow ? ' filter="url(#s)"' : ''}/>` +
+    '<g transform="translate(0 56)">' +
     (small ? '' : `<rect x="210" y="742" width="604" height="30" rx="15" fill="${C.shelf}"/>`) +
     `<rect x="238" y="352" width="156" height="400" rx="20" fill="${b1[0]}"/>` +
     band(238, 412, 156, 26, b1[1]) + band(238, 672, 156, 26, b1[1]) +
@@ -42,7 +45,7 @@ function svg({ detail, frame, shadow = false }) {
     `<rect x="414" y="250" width="178" height="502" rx="20" fill="${b2[0]}"/>` +
     band(414, 318, 178, 26, b2[1]) + band(414, 670, 178, 26, b2[1]) +
     `<g transform="rotate(-11 786 752)"><rect x="628" y="372" width="146" height="380" rx="20" fill="${b3[0]}"/>` +
-    band(628, 432, 146, 24, b3[1]) + band(628, 676, 146, 24, b3[1]) + '</g></svg>\n';
+    band(628, 432, 146, 24, b3[1]) + band(628, 676, 146, 24, b3[1]) + '</g></g></svg>\n';
 }
 
 const detailFor = (px) => (px >= 96 ? 'full' : px >= 48 ? 'mid' : 'small');

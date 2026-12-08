@@ -423,11 +423,29 @@ void main() {
     });
   });
 
+  testWidgets('書籍名の欄を押しただけなら、戻るときに確認を出さずに一覧へ戻る', (tester) async {
+    repo.saveBook(sampleBook(title: '草枕'));
+    await pumpApp(tester, language: 'ja');
+    await tester.tap(find.text('草枕'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(TextFormField, '草枕'));
+    await tester.pump();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
+    expect(find.text('変更を破棄しますか？'), findsNothing);
+    expect(find.text('草枕'), findsOneWidget, reason: '一覧に戻った');
+  });
+
   testWidgets('保存せずに戻ろうとすると破棄の確認を出す', (tester) async {
     await pumpApp(tester, language: 'ja');
     await tester.tap(find.text('書籍を追加'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextFormField, '書籍名 *'), '途中まで');
+    await tester.pump(); // 入力で「保存していない変更」になったことを画面に反映させる
     // 端末の「戻る」操作（Android の戻るボタン、Esc キー等）と同じ経路で戻る
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
