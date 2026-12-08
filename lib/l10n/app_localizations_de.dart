@@ -123,6 +123,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get statusReading => 'Wird gelesen';
 
   @override
+  String get statusStopped => 'Abgebrochen';
+
+  @override
   String get statusFinished => 'Gelesen';
 
   @override
@@ -487,6 +490,71 @@ class AppLocalizationsDe extends AppLocalizations {
   String get exportEmpty => 'Keine Bücher zum Exportieren vorhanden.';
 
   @override
+  String get exportNotes => 'Notizen exportieren';
+
+  @override
+  String get exportNotesFavoritesOnly => 'Nur ★-Notizen (Favoriten)';
+
+  @override
+  String exportNotesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Notizen werden exportiert',
+      one: '1 Notiz wird exportiert',
+      zero: 'Keine Notizen ausgewählt',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get exportNotesAction => 'Exportieren';
+
+  @override
+  String get exportNotesEmpty =>
+      'Dieses Buch hat keine Notizen zum Exportieren.';
+
+  @override
+  String get exportNotesSaveFirstTitle => 'Vor dem Export speichern?';
+
+  @override
+  String get exportNotesSaveFirstBody =>
+      'Es gibt ungespeicherte Änderungen. Exportiert wird nur der gespeicherte Stand.';
+
+  @override
+  String get exportNotesSaveAndExport => 'Speichern und exportieren';
+
+  @override
+  String get exportMarkdown => 'Markdown (eine Datei pro Buch)';
+
+  @override
+  String get exportMarkdownDesc =>
+      'Für Notiz-Apps wie Obsidian. Wird mit Covern als ZIP gespeichert. Kann nicht wieder importiert werden.';
+
+  @override
+  String importFoundCsv(int count, String source) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'In der $source-CSV wurden $count Bücher gefunden.',
+      one: 'In der $source-CSV wurde 1 Buch gefunden.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get importCsvUnknown =>
+      'Diese CSV-Datei hat weder das Goodreads- noch das Booklog-Format.';
+
+  @override
+  String importRatingNote(String source, int rating) {
+    return 'Bewertung auf $source: ★$rating';
+  }
+
+  @override
+  String get sourceBooklog => 'Booklog';
+
+  @override
   String get importTitle => 'Importieren';
 
   @override
@@ -797,6 +865,14 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get syncErrorNewerFormat =>
       'Diese Daten wurden von einer neueren Version von Colophon synchronisiert. Bitte aktualisieren Sie die App.';
+
+  @override
+  String get syncFormatNoticeTitle =>
+      'Aktualisieren Sie auch Ihre anderen Computer';
+
+  @override
+  String get syncFormatNoticeBody =>
+      'Diese Version fügt den Lesestatus „Abgebrochen“ hinzu und verwendet ein neues Format für die Synchronisierungsdaten. Bitte aktualisieren Sie Colophon auch auf den anderen Computern, die Sie synchronisieren, auf 1.3.0 oder neuer. Bis dahin ist die Synchronisierung auf diesen Computern angehalten (es gehen keine Daten verloren).';
 
   @override
   String get syncErrorRemoteCorrupt =>

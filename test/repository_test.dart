@@ -60,13 +60,49 @@ void main() {
     db.execute('INSERT INTO books (uuid, title, cover, cover_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
         ['b', '旧', Uint8List.fromList([1, 2, 3]), 'image/png', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z']);
 
-    migrate(db);
+    migrate(db, target: 4);
     expect(readSchemaVersion(db), 4);
     expect(db.select('SELECT cover_hash FROM books').single['cover_hash'], isNull);
 
     final snapshot = BookRepository(db).exportSyncSnapshot();
     expect(snapshot.books.single.coverHash, coverHashOf([1, 2, 3]));
     expect(db.select('SELECT cover_hash FROM books').single['cover_hash'], coverHashOf([1, 2, 3]));
+    db.close();
+  });
+
+  test('v4 のDBは、書籍・ノート・読了日・タグを残したまま、「中断」を保存できる v5 へ移行する', () {
+    final db = sqlite3.openInMemory()..execute('PRAGMA foreign_keys = ON');
+    migrate(db, target: 4);
+    db.execute('''
+      INSERT INTO books (uuid, title, status, progress, cover, cover_type, cover_hash, created_at, updated_at, deleted_at)
+      VALUES ('b1', '読みかけ', 'reading', 40, x'010203', 'image/png', 'h', 'c', 'u', NULL),
+             ('b2', '削除済み', 'unset', NULL, NULL, NULL, NULL, 'c', 'u', 'd')
+    ''');
+    db.execute("INSERT INTO notes (uuid, book_id, position, body, favorite, created_at, updated_at) VALUES ('n', 1, 0, 'メモ', 1, 'x', 'x')");
+    db.execute("INSERT INTO read_records (book_id, finished_on) VALUES (1, '2026-01-02')");
+    db.execute("INSERT INTO tags (name, name_key) VALUES ('小説', '小説')");
+    db.execute('INSERT INTO book_tags (book_id, tag_id) VALUES (1, 1)');
+
+    migrate(db);
+
+    expect(readSchemaVersion(db), 5);
+    final books = db.select('SELECT * FROM books ORDER BY id');
+    expect(books.map((r) => [r['id'], r['uuid'], r['status'], r['progress'], r['cover_hash'], r['deleted_at']]), [
+      [1, 'b1', 'reading', 40, 'h', null],
+      [2, 'b2', 'unset', null, null, 'd'],
+    ]);
+    expect(books.first['cover'], [1, 2, 3]);
+    expect(db.select('SELECT book_id, favorite FROM notes').map((r) => [r['book_id'], r['favorite']]), [
+      [1, 1]
+    ]);
+    expect(db.select('SELECT book_id FROM read_records').single['book_id'], 1);
+    expect(db.select('SELECT book_id FROM book_tags').single['book_id'], 1);
+    expect(db.select('PRAGMA foreign_keys').single.columnAt(0), 1, reason: '移行後は外部キーを元に戻す');
+
+    db.execute("UPDATE books SET status = 'stopped' WHERE id = 1");
+    expect(db.select('SELECT status FROM books WHERE id = 1').single['status'], 'stopped');
+    db.execute('DELETE FROM books WHERE id = 1');
+    expect(db.select('SELECT COUNT(*) AS n FROM notes').single['n'], 0, reason: '書籍の削除がノートへ連鎖する関係も保たれる');
     db.close();
   });
 
@@ -168,24 +204,28 @@ void main() {
         sampleBook(title: '未読', status: ReadingStatus.unread),
         sampleBook(title: '未設定A'),
         sampleBook(title: '読書中10', status: ReadingStatus.reading, progress: 10),
+        sampleBook(title: '中断30', status: ReadingStatus.stopped, progress: 30),
+        sampleBook(title: '中断・割合なし', status: ReadingStatus.stopped),
         sampleBook(title: '読了・旧', status: ReadingStatus.finished, readDates: [const LocalDate(2025, 6, 1)]),
       ]) {
         repo.saveBook(b);
       }
     });
 
-    test('未設定から読了へ: 読書中は割合の小さい順（未入力は 0%）、読了は最後の読了日の古い順、同じなら書籍名順', () {
+    test('未設定から読了へ: 読書中・中断は割合の小さい順（未入力は 0%）、読了は最後の読了日の古い順、同じなら書籍名順', () {
       expect(repo.listSummaries(sort: BookSort.statusAscending).map((b) => b.title), [
         '未設定A', '未設定B',
         '未読',
         '読書中・割合なし', '読書中10', '読書中80',
+        '中断・割合なし', '中断30',
         '読了・旧', '読了・新', '読了・日付なし',
       ]);
     });
 
-    test('読了から未設定へ: 読了は最後の読了日の新しい順（日付なしは最後）、読書中は割合の大きい順', () {
+    test('読了から未設定へ: 読了は最後の読了日の新しい順（日付なしは最後）、中断・読書中は割合の大きい順', () {
       expect(repo.listSummaries(sort: BookSort.statusDescending).map((b) => b.title), [
         '読了・新', '読了・旧', '読了・日付なし',
+        '中断30', '中断・割合なし',
         '読書中80', '読書中10', '読書中・割合なし',
         '未読',
         '未設定A', '未設定B',

@@ -6,7 +6,9 @@ import 'package:crypto/crypto.dart';
 import '../models/book.dart';
 
 /// Google ドライブに置く同期データの形式の版。互換性のない変更をしたら上げる。
-const syncFormatVersion = 1;
+/// - 2: ステータスに「中断」（stopped）を追加。1 しか読めない版は知らないステータスを「未設定」に
+///   読み替え、そのまま同期で書き戻してしまうため、アプリの更新を求めて同期を止めさせる
+const syncFormatVersion = 2;
 
 /// 同期データ上の書籍1冊。読了日・タグ・ノートの並び順も書籍の一部として扱い、
 /// 端末どうしで食い違ったら、更新日時が新しい方の書籍をまるごと採用する。

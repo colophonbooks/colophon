@@ -104,15 +104,43 @@ void main() {
     expect(book.tags, ['入力途中']);
   });
 
-  testWidgets('読書中の進捗%は入力されているときだけ一覧に表示する', (tester) async {
+  testWidgets('読書中・中断の進捗%は入力されているときだけ一覧に表示する', (tester) async {
     repo.saveBook(sampleBook(title: '進捗あり', status: ReadingStatus.reading, progress: 40));
     repo.saveBook(sampleBook(title: '進捗なし', status: ReadingStatus.reading));
+    repo.saveBook(sampleBook(title: '中断本', status: ReadingStatus.stopped, progress: 30));
     repo.saveBook(sampleBook(title: '読了本', status: ReadingStatus.finished, progress: 80));
     await pumpApp(tester, language: 'ja');
 
     expect(find.text('読書中 40%'), findsOneWidget);
     expect(find.text('読書中'), findsOneWidget);
-    expect(find.text('読了'), findsOneWidget, reason: '読書中以外では保持している%を表示しない');
+    expect(find.text('中断 30%'), findsOneWidget);
+    expect(find.text('読了'), findsOneWidget, reason: '読書中・中断以外では保持している%を表示しない');
+  });
+
+  testWidgets('ステータスの選択肢は「読書中」と「読了」の間に「中断」があり、中断でも読んだ割合を入力して残せる', (tester) async {
+    repo.saveBook(sampleBook(title: '途中まで読んだ本', status: ReadingStatus.reading, progress: 40));
+    await pumpApp(tester, language: 'ja');
+    await tester.tap(find.text('途中まで読んだ本'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('読書中'));
+    await tester.pumpAndSettle();
+    final labels = ['未設定', '未読', '読書中', '中断', '読了'];
+    final tops = [for (final s in labels) tester.getTopLeft(find.text(s).last).dy];
+    expect(tops, orderedEquals([...tops]..sort()), reason: '上から ${labels.join('→')} の順');
+    await tester.tap(find.text('中断').last);
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(TextFormField, '読んだ割合（%）'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextFormField, '読んだ割合（%）'), '35');
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+
+    final book = repo.getAllBooks().single;
+    expect(book.status, ReadingStatus.stopped);
+    expect(book.progress, 35);
   });
 
   testWidgets('書籍名の一覧と書影の一覧を切り替えられる', (tester) async {

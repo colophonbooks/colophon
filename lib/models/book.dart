@@ -9,10 +9,15 @@ enum ReadingStatus {
   unset('unset'),
   unread('unread'),
   reading('reading'),
+  /// 途中で読むのをやめた。読書中と同じく、どこまで読んだかの割合を残せる。
+  stopped('stopped'),
   finished('finished');
 
   const ReadingStatus(this.code);
   final String code;
+
+  /// どこまで読んだかの割合（%）を持つステータスか。
+  bool get hasProgress => this == reading || this == stopped;
 
   static ReadingStatus fromCode(String? code) =>
       values.firstWhere((s) => s.code == code, orElse: () => ReadingStatus.unset);

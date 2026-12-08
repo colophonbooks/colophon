@@ -20,7 +20,8 @@ enum BookSort {
 }
 
 /// ステータスの並び順（未設定から読了へ）を表す SQL の式。
-const _statusRank = "CASE b.status WHEN 'unset' THEN 0 WHEN 'unread' THEN 1 WHEN 'reading' THEN 2 ELSE 3 END";
+const _statusRank =
+    "CASE b.status WHEN 'unset' THEN 0 WHEN 'unread' THEN 1 WHEN 'reading' THEN 2 WHEN 'stopped' THEN 3 ELSE 4 END";
 
 /// 書籍データの読み書き。sqlite3 は同期APIなので、各メソッドも同期で完結する。
 ///
@@ -57,20 +58,20 @@ class BookRepository {
       db.select('SELECT COUNT(*) AS c FROM books WHERE deleted_at IS NULL').first['c'] as int;
 
   List<BookSummary> listSummaries({BookSort sort = BookSort.recent}) {
-    // 読書中は読んだ割合（未入力は 0%）、読了は最後の読了日（ない本はその中の最後）で並べ、
+    // 読書中・中断は読んだ割合（未入力は 0%）、読了は最後の読了日（ない本はその中の最後）で並べ、
     // 残りは書籍名順にする
     final order = switch (sort) {
       BookSort.recent => 'b.created_at DESC, b.id DESC',
       BookSort.title => 'b.title COLLATE NOCASE ASC, b.id ASC',
       BookSort.statusAscending => '''
         $_statusRank ASC,
-        CASE WHEN b.status = 'reading' THEN COALESCE(b.progress, 0) END ASC,
+        CASE WHEN b.status IN ('reading', 'stopped') THEN COALESCE(b.progress, 0) END ASC,
         CASE WHEN b.status = 'finished' THEN last_read IS NULL END ASC,
         CASE WHEN b.status = 'finished' THEN last_read END ASC,
         b.title COLLATE NOCASE ASC, b.id ASC''',
       BookSort.statusDescending => '''
         $_statusRank DESC,
-        CASE WHEN b.status = 'reading' THEN COALESCE(b.progress, 0) END DESC,
+        CASE WHEN b.status IN ('reading', 'stopped') THEN COALESCE(b.progress, 0) END DESC,
         CASE WHEN b.status = 'finished' THEN last_read IS NULL END ASC,
         CASE WHEN b.status = 'finished' THEN last_read END DESC,
         b.title COLLATE NOCASE ASC, b.id ASC''',

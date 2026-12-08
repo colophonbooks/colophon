@@ -22,6 +22,7 @@ import 'app_theme.dart';
 import 'book_viewer.dart';
 import 'common.dart';
 import 'isbn_lookup_dialog.dart';
+import 'note_export.dart';
 
 /// 書籍の登録・編集画面。[bookId] が null なら新規登録。
 class BookEditScreen extends StatefulWidget {
@@ -256,7 +257,7 @@ class _BookEditScreenState extends State<BookEditScreen> {
     final l = AppLocalizations.of(context);
     final now = AppClock.now();
     _commitPendingTag();
-    // 進捗欄は「読書中」以外では非表示で検証されないため、範囲外の値はここで捨てる
+    // 進捗欄は「読書中」「中断」以外では非表示で検証されないため、範囲外の値はここで捨てる
     final progress = int.tryParse(_progress.text.trim());
     final book = Book(
       id: _original?.id,
@@ -328,6 +329,23 @@ class _BookEditScreenState extends State<BookEditScreen> {
       _load(_original?.id == null ? _original : context.read<BookRepository>().getBook(_original!.id!));
     }
     setState(() => _viewMode = true);
+  }
+
+  /// ノートの書き出し。書き出すのは保存済みの内容なので、未保存の変更があれば先に保存してもらう。
+  Future<void> _exportNotes() async {
+    if (!_viewMode && _dirty) {
+      final l = AppLocalizations.of(context);
+      final save = await confirmDialog(
+        context,
+        title: l.exportNotesSaveFirstTitle,
+        message: l.exportNotesSaveFirstBody,
+        confirmLabel: l.exportNotesSaveAndExport,
+      );
+      if (!save || !mounted || !_saveBook()) return;
+      setState(() {}); // 保存で「未保存の変更なし」になったことを画面に反映する
+    }
+    if (_closeIfDeletedElsewhere()) return;
+    await runNoteExport(context, _original!);
   }
 
   /// タグ欄に入力したまま Enter を押していない文字も、保存時にタグとして扱う。
@@ -514,6 +532,12 @@ class _BookEditScreenState extends State<BookEditScreen> {
               ? null
               : Text(_isNew ? l.newBookTitle : (_viewMode ? l.viewBookTitle : l.editBookTitle)),
           actions: [
+            if (!_isNew)
+              IconButton(
+                tooltip: l.exportNotes,
+                icon: const Icon(Icons.text_snippet_outlined),
+                onPressed: _exportNotes,
+              ),
             if (!_isNew)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -732,7 +756,7 @@ class _BookEditScreenState extends State<BookEditScreen> {
         ],
         onChanged: _changeStatus,
       ),
-      if (_status == ReadingStatus.reading)
+      if (_status.hasProgress)
         Padding(
           padding: const EdgeInsets.only(top: 12),
           child: TextFormField(

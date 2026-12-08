@@ -121,6 +121,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get statusReading => '在读';
 
   @override
+  String get statusStopped => '弃读';
+
+  @override
   String get statusFinished => '已读完';
 
   @override
@@ -474,6 +477,65 @@ class AppLocalizationsZh extends AppLocalizations {
   String get exportEmpty => '没有可导出的书籍。';
 
   @override
+  String get exportNotes => '导出笔记';
+
+  @override
+  String get exportNotesFavoritesOnly => '仅★（收藏）笔记';
+
+  @override
+  String exportNotesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '将导出 $count 条笔记',
+      zero: '未选择笔记',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get exportNotesAction => '导出';
+
+  @override
+  String get exportNotesEmpty => '这本书没有可导出的笔记。';
+
+  @override
+  String get exportNotesSaveFirstTitle => '先保存再导出吗？';
+
+  @override
+  String get exportNotesSaveFirstBody => '有尚未保存的更改。只会导出已保存的内容。';
+
+  @override
+  String get exportNotesSaveAndExport => '保存并导出';
+
+  @override
+  String get exportMarkdown => 'Markdown（每本书一个文件）';
+
+  @override
+  String get exportMarkdownDesc => '适用于 Obsidian 等笔记应用。与封面一起保存为 ZIP，但无法重新导入。';
+
+  @override
+  String importFoundCsv(int count, String source) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '在 $source 的 CSV 中找到 $count 本书。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get importCsvUnknown => '此 CSV 既不是 Goodreads 格式，也不是 Booklog 格式。';
+
+  @override
+  String importRatingNote(String source, int rating) {
+    return '$source 评分：★$rating';
+  }
+
+  @override
+  String get sourceBooklog => 'Booklog';
+
+  @override
   String get importTitle => '导入';
 
   @override
@@ -762,6 +824,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get syncErrorNewerFormat => '这些数据由更新版本的 Colophon 同步。请更新应用。';
+
+  @override
+  String get syncFormatNoticeTitle => '请同时更新其他电脑';
+
+  @override
+  String get syncFormatNoticeBody =>
+      '此版本新增了阅读状态“弃读”，并更新了同步数据的格式。请将其他同步的电脑上的 Colophon 也更新到 1.3.0 或更高版本。在更新之前，那些电脑上的同步会停止（数据不会丢失）。';
 
   @override
   String get syncErrorRemoteCorrupt => 'Google 云端硬盘中的同步数据已损坏，已停止同步。';

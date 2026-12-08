@@ -8,11 +8,13 @@ import '../data/book_repository.dart';
 import '../l10n/app_localizations.dart';
 import '../models/book.dart';
 import '../services/backup.dart';
+import '../services/csv_import.dart';
+import '../services/markdown_export.dart';
 import '../state/library_controller.dart';
 import '../state/settings_controller.dart';
 import 'common.dart';
 
-enum _ExportFormat { text, zip, sqlite }
+enum _ExportFormat { text, markdown, zip, sqlite }
 
 Future<void> runExport(BuildContext context) async {
   final l = AppLocalizations.of(context);
@@ -32,6 +34,7 @@ Future<void> runExport(BuildContext context) async {
         children: [
           for (final (f, icon, title, desc) in [
             (_ExportFormat.text, Icons.description_outlined, l.exportText, l.exportTextDesc),
+            (_ExportFormat.markdown, Icons.article_outlined, l.exportMarkdown, l.exportMarkdownDesc),
             (_ExportFormat.zip, Icons.folder_zip_outlined, l.exportZip, l.exportZipDesc),
             (_ExportFormat.sqlite, Icons.storage_outlined, l.exportSqlite, l.exportSqliteDesc),
           ]) ...[
@@ -75,12 +78,15 @@ Future<void> runExport(BuildContext context) async {
             'txt',
             'text/plain',
           ),
+        _ExportFormat.markdown => (await exportMarkdownZip(repo.getAllBooks(), l), 'zip', 'application/zip'),
         _ExportFormat.zip => (await exportZipInBackground(repo.getAllBooks()), 'zip', 'application/zip'),
         _ExportFormat.sqlite => (exportSqlite(repo.db), 'sqlite', 'application/vnd.sqlite3'),
       };
-    });    final saved = await FilePicker.saveFile(
+    });
+    final saved = await FilePicker.saveFile(
       dialogTitle: l.exportTitle,
-      fileName: 'colophon-$stamp.$ext',
+      // JSON＋画像と同じ拡張子になるため、名前で見分けられるようにする
+      fileName: format == _ExportFormat.markdown ? 'colophon-markdown-$stamp.$ext' : 'colophon-$stamp.$ext',
       bytes: bytes,
       mimeType: mime,
       type: FileType.custom,
@@ -100,15 +106,26 @@ Future<void> runImport(BuildContext context) async {
   final file = await FilePicker.pickFile(
     dialogTitle: l.importTitle,
     type: FileType.custom,
-    allowedExtensions: ['zip', 'sqlite', 'sqlite3', 'db'],
+    allowedExtensions: ['zip', 'sqlite', 'sqlite3', 'db', 'csv'],
   );
   if (file == null || !context.mounted) return;
 
   final List<Book> books;
+  // Goodreads・ブクログの CSV。どちらも書影がなく ID も Colophon とは別なので、追加だけにする
+  CsvSource? csvSource;
   try {
     final bytes = await file.readAsBytes();
     if (!context.mounted) return;
-    books = await runWithProgress(context, () => readBackup(bytes));
+    if (file.name.toLowerCase().endsWith('.csv')) {
+      final csv = await runWithProgress(context, () => readCsvImportInBackground(bytes, l));
+      csvSource = csv.source;
+      books = csv.books;
+    } else {
+      books = await runWithProgress(context, () => readBackup(bytes));
+    }
+  } on UnknownCsvException {
+    if (context.mounted) showMessage(context, l.importCsvUnknown);
+    return;
   } on InvalidBackupException {
     if (context.mounted) showMessage(context, l.importInvalidFile);
     return;
@@ -128,7 +145,9 @@ Future<void> runImport(BuildContext context) async {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-          child: Text(l.importFound(books.length)),
+          child: Text(csvSource == null
+              ? l.importFound(books.length)
+              : l.importFoundCsv(books.length, csvSource.label(l))),
         ),
         ListTile(
           enabled: books.isNotEmpty,
@@ -137,14 +156,15 @@ Future<void> runImport(BuildContext context) async {
           subtitle: Text(l.importModeMergeDesc),
           onTap: () => Navigator.pop(context, ImportMode.merge),
         ),
-        ListTile(
-          // 0冊のファイルで置き換えると全削除と同じになるため選べなくする
-          enabled: books.isNotEmpty,
-          leading: const Icon(Icons.restore_page_outlined),
-          title: Text(l.importModeReplace),
-          subtitle: Text(l.importModeReplaceDesc),
-          onTap: () => Navigator.pop(context, ImportMode.replace),
-        ),
+        if (csvSource == null)
+          ListTile(
+            // 0冊のファイルで置き換えると全削除と同じになるため選べなくする
+            enabled: books.isNotEmpty,
+            leading: const Icon(Icons.restore_page_outlined),
+            title: Text(l.importModeReplace),
+            subtitle: Text(l.importModeReplaceDesc),
+            onTap: () => Navigator.pop(context, ImportMode.replace),
+          ),
       ],
     ),
   );

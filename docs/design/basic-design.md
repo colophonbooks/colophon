@@ -24,6 +24,7 @@
 | 1.9 | 2026-10-16 | Updated the target version to 1.1.0 |
 | 1.10 | 2026-10-18 | Added sorting the list by status (Not set → Finished / Finished → Not set) (F-09, SC-01) |
 | 1.11 | 2026-10-18 | Updated the target version to 1.2.0 |
+| 1.12 | 2026-12-08 | Added the Stopped reading status (F-05, SC-02, SC-03, [6.5](#65-codes), [7.1](#71-reading-status); sync data format v2 and export format v2), exporting the notes of one book (F-16, SC-13, [8.11](#811-exporting-the-notes-of-a-book)), Markdown export (F-11, [8.4](#84-export)), adding books from Goodreads and Booklog CSV files (F-12, [8.5](#85-import), [9.6](#96-goodreads-and-booklog-csv-files)), and a notice after updating from an earlier version that asks the user to update their other computers. Added the related constraints |
 
 ## Contents
 
@@ -71,7 +72,7 @@ To let book lovers manage their personal library and reading records in one plac
 | Cover | An image of a book's front cover |
 | Note | Free-form text attached to a book. A category and a page number can optionally be added |
 | Finish date | The date the user finished reading a book. A book can have several, for re-reads |
-| Progress | How far into a book the user is while reading it (0–100%) |
+| Progress | How far into a book the user has read, for a book being read or stopped partway (0–100%) |
 | Deletion marker | Instead of removing a deleted record's row, the row is kept with the deletion time recorded. Used by sync to propagate deletions to other devices |
 | Sync | Keeping books and notes the same on several computers signed in to the same Google account. Google Drive is used as the relay |
 | App-specific area | A private area in Google Drive reserved for the app (appDataFolder). It is kept separate from the user's other files |
@@ -88,17 +89,18 @@ To let book lovers manage their personal library and reading records in one plac
 | F-02 | Add / edit / delete books | Manage title (required), author, translator, supervisor, publisher, ISBN, and edition |
 | F-03 | ISBN lookup | Fetch bibliographic data from external services by ISBN and choose which fields to apply |
 | F-04 | Cover image | Set an image from the device manually. Large images are reduced automatically (can be turned off) |
-| F-05 | Reading status | Not set (default), Unread, Reading, Finished. Progress (%) can optionally be entered while Reading |
+| F-05 | Reading status | Not set (default), Unread, Reading, Stopped (stopped reading partway), Finished. Progress (%) can optionally be entered while Reading or Stopped |
 | F-06 | Finish dates | Record multiple finish dates per book. Offers to add today's date when the status becomes Finished |
 | F-07 | Notes | Add, reorder, and delete any number of notes. Each note can be marked as a favorite (★) |
 | F-08 | Tags | Attach multiple tags to a book. Rename or delete tags across all books |
 | F-09 | Library views | Switch between a title list and a cover grid. Sort by recently added, by title, or by status (two directions) |
 | F-10 | Search | Search book details and note text, with various filters |
-| F-11 | Export | Export as text (optionally with covers), JSON + images (ZIP), or SQLite |
-| F-12 | Import | Restore from ZIP or SQLite by either replacing everything or adding |
+| F-11 | Export | Export as text (optionally with covers), Markdown (one file per book, with covers, in a ZIP), JSON + images (ZIP), or SQLite |
+| F-12 | Import | Restore from ZIP or SQLite by either replacing everything or adding. Add books from CSV files exported from Goodreads or Booklog (adding only) |
 | F-13 | Settings | Display language, color theme, brightness, automatic cover reduction, sync, deleting all data, app information |
 | F-14 | Viewer mode | Shows a registered book read-only: only filled-in fields, no editing controls. Switchable with edit mode |
 | F-15 | Sync | Sign in with a Google account and keep books, notes, finish dates, tags, and covers the same on several computers through the app-specific area of Google Drive. Syncs automatically at startup, after changes, and before exit, and on demand with "Sync now". Nothing is synced unless the user signs in |
+| F-16 | Note export | Export the notes of one book as a text file from the book screen, choosing them by category and favorite (★) |
 
 ---
 
@@ -126,13 +128,14 @@ flowchart LR
         uc9([View and switch library views])
         uc10([Search books and notes])
         uc11([Export data])
-        uc12([Import data to restore])
+        uc12([Import data to restore /<br/>add books from Goodreads, Booklog])
         uc13([Change settings])
         uc14([Sign in to / out of Google])
         uc15([Sync between computers])
+        uc16([Export the notes of a book])
     end
 
-    user --- uc1 & uc2 & uc5 & uc6 & uc7 & uc8 & uc9 & uc10 & uc11 & uc12 & uc13 & uc14 & uc15
+    user --- uc1 & uc2 & uc5 & uc6 & uc7 & uc8 & uc9 & uc10 & uc11 & uc12 & uc13 & uc14 & uc15 & uc16
     uc2 -. includes .-> uc3
     uc2 -. includes .-> uc4
     uc14 -. includes .-> uc15
@@ -195,7 +198,7 @@ flowchart TB
 |---|---|---|
 | Screens (UI) | Accept input and display results. No business rules | `lib/ui/` |
 | State | Hold state shared by screens (settings, book list, sync sign-in state and progress) and notify screens of changes. Decide when to sync automatically | `lib/state/` |
-| Services | Search, cover reduction, ISBN validation and lookup, export / import, Google sign-in, recorded time (current time corrected by the server time) | `lib/services/` |
+| Services | Search, cover reduction, ISBN validation and lookup, export / import (including Markdown export and reading Goodreads and Booklog CSV files), Google sign-in, recorded time (current time corrected by the server time) | `lib/services/` |
 | Sync | Sync data format, merge rules, transfer with Google Drive, sync record, backup before the first sync | `lib/sync/` |
 | Data access | Read and write SQLite; migrate the schema. Extract and write sync data | `lib/data/` |
 | Models | Data types such as books and notes | `lib/models/` |
@@ -233,10 +236,11 @@ flowchart TB
 | SC-06 | Tag manager | Screen | Rename and delete tags |
 | SC-07 | Settings | Screen | Display language, color theme, brightness, automatic cover reduction, sync, deleting all data, app information |
 | SC-08 | Export | Dialog | Choose the export format |
-| SC-09 | Import | Dialog | Choose how to restore (replace / add) |
+| SC-09 | Import | Dialog | Choose how to restore (replace / add; add only for CSV files) |
 | SC-10 | Google sign-in | Dialog | Wait for sign-in in the browser. The link can be copied and sign-in cancelled |
 | SC-11 | First sync | Dialog | Choose how to combine data when both this computer and the cloud have some |
 | SC-12 | Sync on exit | Dialog | Sync changes not yet sent before the app exits |
+| SC-13 | Export notes | Dialog | Choose which notes of the book to export (by category and favorite) |
 
 ### 5.2 Screen transitions
 
@@ -258,12 +262,15 @@ stateDiagram-v2
     state "SC-10 Google sign-in" as SC10
     state "SC-11 First sync" as SC11
     state "SC-12 Sync on exit" as SC12
+    state "SC-13 Export notes" as SC13
 
     SC01 --> SC02: Continue
     SC02 --> SC03: + button / select a book
     SC03 --> SC02: Save / delete / back
     SC03 --> SC04: Fetch from ISBN
     SC04 --> SC03: Apply / cancel
+    SC03 --> SC13: Export notes
+    SC13 --> SC03: Export / cancel
     SC02 --> SC05: Search
     SC05 --> SC03: Select a result
     SC03 --> SC05: Back
@@ -303,10 +310,10 @@ SC-12 appears when the window is closed from any screen (the diagram shows it fr
 |---|---|
 | Title list | One row per book: thumbnail, title, author, tags, status |
 | Cover grid | Covers in a grid. Books without a cover show a placeholder with the title |
-| Status display | Shown as icon + text (not relying on color alone). Adds "%" (e.g. "Reading 40%") only when the status is Reading and progress has been entered |
+| Status display | Shown as icon + text (not relying on color alone). Adds "%" (e.g. "Reading 40%") only when the status is Reading or Stopped and progress has been entered |
 | Read count | Books finished twice or more show e.g. "Finished ×2" |
 | View switch | Title list ⇔ cover grid (saved on the device) |
-| Sort | Recently added / title / status (Not set → Finished) / status (Finished → Not set) (saved on the device). By status, reading books are ordered by progress (none entered counts as 0%) and finished books by their last finish date (books without one come last in that group); ties are ordered by title. Not set → Finished uses lower progress and older dates first; Finished → Not set uses higher progress and newer dates first |
+| Sort | Recently added / title / status (Not set → Finished) / status (Finished → Not set) (saved on the device). By status, books are grouped in the order Not set → Unread → Reading → Stopped → Finished (or the reverse). Reading and stopped books are ordered by progress (none entered counts as 0%) and finished books by their last finish date (books without one come last in that group); ties are ordered by title. Not set → Finished uses lower progress and older dates first; Finished → Not set uses higher progress and newer dates first |
 | Menu | Manage tags, Export, Import, Settings |
 | + button | Add a new book (SC-03) |
 
@@ -314,13 +321,15 @@ SC-12 appears when the window is closed from any screen (the diagram shows it fr
 
 Registered books open in viewer mode (read-only); the "View / Edit" switch at the top changes to edit mode. Adding a new book uses edit mode only, without the switch.
 
+For a registered book, an "Export notes" button is shown at the top in both modes (SC-13, [8.11](#811-exporting-the-notes-of-a-book)).
+
 **Viewer mode**
 
 | Item | Display |
 |---|---|
 | Cover | Shown on the left if registered |
 | Title and bibliographic fields | The title and only the filled-in fields (author, translator, supervisor, publisher, ISBN, edition) as "label value". Empty fields are omitted together with their labels |
-| Status | Icon + text (with % while Reading if progress was entered) |
+| Status | Icon + text (with % while Reading or Stopped if progress was entered) |
 | Finish dates, tags | Shown with their headings only when present |
 | Notes | Shown only when present. Each note: a small caption of category and page (if entered) + the text. Favorite notes show ★, which does not toggle when pressed |
 | Created / updated | Small, at the bottom |
@@ -338,8 +347,8 @@ Text can be selected and copied. Dates include the year (e.g. Mar 1, 2025).
 | | Author, translator, supervisor, publisher, edition | Optional free text |
 | | ISBN | Optional. Shows a warning for an invalid number but does not block saving |
 | | Fetch from ISBN | Available only for a valid ISBN ([8.2](#82-fetching-book-details-from-an-isbn)) |
-| Reading | Status | Not set, Unread, Reading, Finished |
-| | Progress (%) | Shown only while the status is Reading. Integer 0–100, optional |
+| Reading | Status | Not set, Unread, Reading, Stopped, Finished |
+| | Progress (%) | Shown only while the status is Reading or Stopped. Integer 0–100, optional |
 | | Finish dates | Add, change, delete. Offers to add today's date when the status becomes Finished |
 | Tags | Tag input | Suggests existing tags. Enter adds the tag |
 | Notes | Category, page, text | Category is optional (Impressions, Learnings, Memo, Excerpt, Other). Page is an integer of 1 or more, optional |
@@ -347,6 +356,7 @@ Text can be selected and copied. Dates include the year (e.g. Mar 1, 2025).
 | | Add, move up/down, delete | Deleting a note that has text asks for confirmation |
 | Actions | Save (Ctrl+S / ⌘S) | Validates input and saves. Registered books return to viewer mode; new books return to the library |
 | | Delete book | Deletes after confirmation (edit mode only) |
+| | Export notes | Exports the saved notes (SC-13). With unsaved changes, first asks whether to save them ([8.11](#811-exporting-the-notes-of-a-book)) |
 | | Back / close window | Asks whether to discard unsaved changes |
 
 **Interaction with sync**
@@ -433,6 +443,18 @@ When the window is closed and there are user changes not yet sent, the app shows
 
 See [8.4](#84-export) and [8.5](#85-import).
 
+#### SC-13 Export notes
+
+Shown when "Export notes" is pressed on SC-03 for a book that has notes ([8.11](#811-exporting-the-notes-of-a-book)).
+
+| Item / action | Details |
+|---|---|
+| Categories | One checkbox per category (Impressions, Learnings, Memo, Excerpt, Other, No category), each with its number of notes. The categories that have notes are checked at first. Categories without notes cannot be checked |
+| Only ★ (favorite) notes | Limits the export to favorite notes in the checked categories (notes must meet both). Cannot be checked when the book has no favorite notes |
+| Count | Shows how many notes will be exported ("No notes selected" for 0) |
+| Export | Cannot be pressed while no note is selected. Opens the save dialog (default file name `{title}_Notes.txt`; the "Notes" part is in the display language) |
+| Cancel | Closes without exporting |
+
 ### 5.4 Color themes
 
 | Theme | Character |
@@ -442,10 +464,10 @@ See [8.4](#84-export) and [8.5](#85-import).
 | Ocean | Navy and blues |
 | Rose | Subdued red-purples |
 | Monochrome | White, black, and grays only (covers are still shown as registered) |
-| Universal | Easy to tell apart for every type of color vision. Uses blue, sky blue, and orange from the Color Universal Design recommended palette and does not rely on telling red from green |
+| Universal | Easy to tell apart for every type of color vision. Uses blue, sky blue, orange, and brown from the Color Universal Design recommended palette and does not rely on telling red from green |
 
 - Every theme has a light and a dark version, switched by the "Brightness" setting.
-- In every theme, statuses can also be told apart by icon + text (Not set = empty circle, Unread = book, Reading = bookmark, Finished = check).
+- In every theme, statuses can also be told apart by icon + text (Not set = empty circle, Unread = book, Reading = bookmark, Stopped = pause, Finished = check).
 - In every theme and brightness, text/background contrast meets WCAG 2.x AA (4.5:1).
 - For Monochrome and Universal, automated tests check that status colors remain distinguishable under protan, deutan, and tritan color vision (color difference ΔE of 20 or more).
 ---
@@ -492,6 +514,7 @@ classDiagram
         Not set
         Unread
         Reading
+        Stopped
         Finished
     }
     class NoteCategory {
@@ -542,7 +565,7 @@ erDiagram
         TEXT publisher
         TEXT isbn
         TEXT edition
-        TEXT status "unset/unread/reading/finished"
+        TEXT status "unset/unread/reading/stopped/finished"
         INTEGER progress "0-100"
         BLOB cover "cover image"
         TEXT cover_type "MIME type"
@@ -589,8 +612,8 @@ erDiagram
 | Author, translator, supervisor, publisher | | Text | Free text; separate multiple people as you like |
 | ISBN | | Text | 10 or 13 digits; hyphens and full-width digits allowed. An invalid check digit only triggers a warning |
 | Edition | | Text | Free text such as "2nd edition, 3rd printing" |
-| Status | ✓ | Not set, Unread, Reading, Finished | Default is Not set |
-| Progress | | Integer 0–100 | Kept when the status changes; displayed only while Reading |
+| Status | ✓ | Not set, Unread, Reading, Stopped, Finished | Default is Not set |
+| Progress | | Integer 0–100 | Kept when the status changes; displayed only while Reading or Stopped |
 | Cover | | JPEG / PNG / GIF / WebP / BMP | Other formats are converted ([8.3](#83-setting-a-cover)) |
 | Finish dates | | Dates (multiple) | Duplicate dates are merged |
 | Tags | | Text (multiple) | Differences in letter case and full-/half-width are treated as the same tag |
@@ -614,7 +637,7 @@ To stay independent of the display language, the database and export files store
 
 | Kind | Codes | Display (English) |
 |---|---|---|
-| Status | `unset` / `unread` / `reading` / `finished` | Not set / Unread / Reading / Finished |
+| Status | `unset` / `unread` / `reading` / `stopped` / `finished` | Not set / Unread / Reading / Stopped / Finished |
 | Note category | `impression` / `learning` / `memo` / `excerpt` / `other` / none | Impressions / Learnings / Memo / Excerpt / Other / No category |
 
 ### 6.6 Deletion
@@ -647,7 +670,7 @@ flowchart LR
 | `cover-{SHA-256}` | A cover image. Named after the SHA-256 of its contents, so the same image is stored only once and only changed images need to be sent. A cover no longer used by any book is deleted by a sync at least 7 days after that is noticed |
 
 - Not stored: settings (display language, color theme, etc.), thumbnails for lists (created on the receiving computer), the bibliographic fields of deleted books, and the text of deleted notes.
-- The data has a format version (sync data format v1). Sync data written by a newer version of the app is neither read nor overwritten by older versions.
+- The data has a format version (sync data format v2; it was v1 until the Stopped status was added). Sync data written by a newer version of the app is neither read nor overwritten by older versions. Version 1.2.0 would read the unknown status `stopped` as Not set and write that back to the cloud, so the version was raised to make 1.2.0 stop syncing and ask the user to update instead. On an older version, the only place this shows is the sync section of Settings, so the first time a newer version opens a library from an earlier version, it tells the user once to update their other computers too, if they are signed in to sync (syncing is not paused).
 
 Stored on the computer for sync:
 
@@ -670,6 +693,7 @@ stateDiagram-v2
     state "Not set (default)" as unset
     state "Unread" as unread
     state "Reading" as reading
+    state "Stopped" as stopped
     state "Finished" as finished
 
     [*] --> unset: Add book
@@ -677,12 +701,18 @@ stateDiagram-v2
     unset --> reading
     unread --> reading: Start reading
     reading --> finished: Finish reading
+    reading --> stopped: Stop reading
+    stopped --> reading: Resume
     finished --> reading: Re-read
     unset --> finished
 
     note right of reading
         Progress (%) can optionally be entered.
-        The list shows % only in this state
+        The list shows % only in this state and Stopped
+    end note
+    note right of stopped
+        Stopped partway. Progress (%)
+        can be kept, as while Reading
     end note
     note right of finished
         When changed to this state,
@@ -721,6 +751,8 @@ stateDiagram-v2
 ```
 
 Viewer mode always shows saved content, so switching to "View" with unsaved changes first asks whether to save or discard them.
+
+"Export notes" ([8.11](#811-exporting-the-notes-of-a-book)) does not change the mode. It exports saved content, so with unsaved changes it first asks to save them ("Save and export"; with valid input the screen becomes "Edit (no changes)").
 
 ### 7.3 Sync states
 
@@ -864,12 +896,12 @@ sequenceDiagram
         M-->>U: "There are no books to export"
     else One or more books
         M->>U: Choose a format (SC-08)
-        U->>M: Text (with or without covers) / JSON + images (ZIP) / SQLite
+        U->>M: Text (with or without covers) / Markdown / JSON + images (ZIP) / SQLite
         M->>R: Load all books
         M->>X: Build the data in the chosen format
         Note over X: The ZIP is built in a separate isolate<br/>while "Processing" is shown
         X-->>M: File contents
-        M->>F: Choose a location and file name<br/>(default colophon-date-time.ext)
+        M->>F: Choose a location and file name<br/>(default colophon-date-time.ext,<br/>colophon-markdown-date-time.zip for Markdown)
         alt Saved
             F-->>M: Location
             M-->>U: "Exported."
@@ -882,8 +914,11 @@ sequenceDiagram
 | Format | Contents | Importable |
 |---|---|---|
 | Text | Formatted text for reading. Labels are in the display language; user content is unchanged. Books are numbered. With "Include covers", the text and a folder of cover images are packed into a ZIP (the checkbox state is kept for next time) | No |
+| Markdown | One Markdown file per book (`{title}.md`) and a `covers/` folder, in a ZIP. For note apps such as Obsidian. Each file starts with the bibliographic data as YAML front matter, followed by the title, cover, and notes. Books with the same title get " (2)" etc. ([9.3](#93-export-files)) | No |
 | JSON + images (ZIP) | `books.json` and a `covers/` folder ([9.3](#93-export-files)) | Yes |
 | SQLite | A copy of the whole database | Yes |
+
+The notes of a single book are exported from the book screen ([8.11](#811-exporting-the-notes-of-a-book)).
 
 ### 8.5 Import
 
@@ -895,16 +930,16 @@ sequenceDiagram
     participant R as Data access
 
     U->>M: Menu "Import"
-    M->>U: Choose a file (.zip / .sqlite / .db)
+    M->>U: Choose a file (.zip / .sqlite / .db / .csv)
     U->>M: File
     M->>I: Read it ("Processing" is shown)
-    I->>I: Detect ZIP or SQLite from the first bytes
-    alt Not Colophon data / created by a newer version
+    I->>I: .csv: detect Goodreads or Booklog from the contents<br/>otherwise: detect ZIP or SQLite from the first bytes
+    alt Not Colophon data / created by a newer version / CSV in neither format
         I-->>M: Error
         M-->>U: Show the reason and stop
     else Read successfully
         I-->>M: List of books
-        M->>U: Show the count and choose a method (SC-09)
+        M->>U: Show the count and choose a method (SC-09)<br/>CSV: "Add" only
         opt "Replace all" while 1 or more books exist
             M->>U: Confirm "The N current books will be deleted"
         end
@@ -938,6 +973,12 @@ flowchart TD
 - Invalid ISBNs (e.g. "unknown") are not used to detect duplicates.
 - Imported books and notes get the import time as their update time. If they kept the times from the file, sync would judge the cloud version newer and revert the imported contents.
 - Deletion markers set by "Replace all" also reach other computers through sync.
+
+**Goodreads and Booklog CSV files** ([9.6](#96-goodreads-and-booklog-csv-files))
+
+- Only "Add" can be chosen. The files have no covers and their IDs are not Colophon's, so replacing the library with them would lose data.
+- Duplicates are skipped by the rules above (same ID, or same valid ISBN). The ID of each book is derived from the source's own ID (the same source ID always gives the same ID), so importing the same CSV again does not duplicate books, even those without an ISBN. Rows without a source ID get a new ID.
+- The import screen says which service the file came from ("N books were found in the Goodreads CSV.").
 
 ### 8.6 Search
 
@@ -1084,6 +1125,32 @@ flowchart TD
 - With "every computer", if the first sync cannot be completed (no connection, or unreadable records in the cloud), nothing is deleted. If it counts as a first sync, it uses "Combine".
 - The deletion markers get times later than each book's update time, so that books with future update times set on a computer whose clock ran fast are reliably deleted too.
 
+### 8.11 Exporting the notes of a book
+
+"Export notes" on SC-03 writes the notes of the open book to a text file. It is shown for registered books in both viewer and edit mode (not when adding a new book).
+
+```mermaid
+flowchart TD
+    start(["'Export notes'"]) --> dirty{Edit mode with<br/>unsaved changes?}
+    dirty -- Yes --> ask{"'Save before exporting?'"}
+    ask -- Cancel --> stop([End: nothing saved or exported])
+    ask -- Save and export --> save[Validate and save]
+    save -- "Invalid input / failed" --> stop2([End: errors shown,<br/>nothing exported])
+    save -- Saved --> deleted
+    dirty -- No --> deleted{Deleted on<br/>another computer?}
+    deleted -- Yes --> close([Tell the user and close the screen])
+    deleted -- No --> any{Does the saved book<br/>have notes?}
+    any -- No --> none(["'This book has no notes to export.'"])
+    any -- Yes --> choose[Choose categories and<br/>'Only ★ notes' SC-13]
+    choose -- Cancel --> stop3([End])
+    choose -- Export --> file[Choose a location and file name<br/>default title_Notes.txt]
+    file -- Saved --> done(["'Exported.'"])
+    file -- Cancelled --> stop3
+```
+
+- The exported notes are those of the saved book, in their order on the screen, limited to the checked categories and, with "Only ★ (favorite) notes", to favorites.
+- The file starts with the title, the author and translator (only if entered), and a separator line. Each note follows after a blank line in the same form as text export: a heading with ★, category, and page (e.g. `- ★ [Learnings] p.30`) and the indented text ([9.3](#93-export-files)).
+
 ---
 
 ## 9. External interfaces
@@ -1124,8 +1191,12 @@ flowchart TD
 |---|---|---|
 | Text | `.txt` | UTF-8 text listing, per book, a separator line, the number and title, the filled-in fields, and notes. Favorite notes are marked with "★" (e.g. `- ★ [Learnings] p.30`) |
 | Text + covers | `.zip` | `colophon.txt` (the text above; books with a cover get a "Cover: covers/…" line) and `covers/{number}_{title}.{ext}` |
-| JSON + images | `.zip` | `books.json` (format name `colophon`, format version, array of books) and `covers/{uuid}.{ext}` |
+| Markdown | `.zip` | `{title}.md` for each book (UTF-8; YAML front matter with the bibliographic data, status code, finish dates, tags, and times, then the title, cover image, and notes) and `covers/{title}.{ext}`. Not importable |
+| JSON + images | `.zip` | `books.json` (format name `colophon`, format version 2, array of books) and `covers/{uuid}.{ext}` |
 | SQLite | `.sqlite` | An SQLite file with the same structure as the app's database |
+| Notes of one book | `.txt` | UTF-8 text: the title, author, translator, a separator line, then the chosen notes in the same form as text export ([8.11](#811-exporting-the-notes-of-a-book)) |
+
+The JSON format version became 2 when the Stopped status was added. Version 1.2.0 accepts only version 1 (otherwise it would import `stopped` as Not set), so it refuses newer files as "created by a newer version of Colophon". The SQLite file is likewise refused because its schema is newer.
 
 For the fields in `books.json`, see ["Export format" in README.md](../../README.md#export-format-json--images).
 
@@ -1153,6 +1224,25 @@ For the fields in `books.json`, see ["Export format" in README.md](../../README.
 | Time | Measures the difference from the server time from the `Date` response header and uses it to correct recorded times |
 | Authentication | The access token obtained in [9.4](#94-google-sign-in-oauth-20) |
 
+### 9.6 Goodreads and Booklog CSV files
+
+Books registered in other reading services can be added from the CSV file that the service exports. The app does not connect to these services; the user downloads the file and chooses it in Import.
+
+| Item | Goodreads | Booklog (ブクログ) |
+|---|---|---|
+| Getting the file | On the website: My Books → Import and export → Export Library | In a PC browser: the bookshelf's Settings (設定) → Export (エクスポート) (from public information) |
+| Recognized by | A header row with `Title` and `Exclusive Shelf` | A header row with `タイトル` and the Booklog column names, or, without a header row, rows in the publicly documented column order |
+| Character encoding | UTF-8 (with or without BOM) or Windows Shift_JIS (CP932), detected from the contents | Same |
+| Taken in | Title, authors, publisher, ISBN, status, finish date, date added, shelves as tags, rating, review, private notes | Title, author, publisher, ISBN, reading state, finish date, date registered, tags, rating, review, private memo |
+| Status | read → Finished, currently-reading → Reading, to-read → Unread (tag `to-read`), shelves often used for abandoned books (`did-not-finish`, `dnf`, `abandoned`) → Stopped, others → Not set | 読み終わった → Finished, いま読んでる → Reading, 積読 → Unread, 読みたい → Unread (tag `読みたい`), others → Not set |
+| Notes | Rating 1–5 → Impressions note "Goodreads rating: ★N", review → Impressions note, private notes → Memo note | Rating 1–5 → Impressions note "Booklog rating: ★N", review → Impressions note, private memo → Memo note |
+| Not taken in | Covers, other columns | Covers, other columns (category, year, genre, pages, price) |
+
+- "Want to read" books become Unread, and the original shelf name is kept as a tag so they can still be told apart from books owned but not read yet.
+- Goodreads shelves become tags, except the standard ones (`read`, `currently-reading`, `to-read`, `did-not-finish`), which are expressed by the status. A shelf the user made exclusive (e.g. `dnf`, `owned`) is kept as a tag too.
+- The rating note uses the display language at import time (e.g. "Goodreads の評価：★4" in Japanese).
+- **The Booklog format was implemented from public descriptions, without a real export file.** Whether the file has a header row, the date format, and the tag separator are unconfirmed. The import therefore accepts a header row or none (then the columns are read in the documented order), dates as `yyyy-mm-dd` or `yyyy/mm/dd` with or without a time (`0000-00-00` counts as empty), and tags separated by commas, `、`, or spaces. Column-level details are in the [Detailed Design](detail-design.md#518-goodreads-and-booklog-csv-import).
+
 ---
 
 ## 10. Non-functional requirements
@@ -1165,8 +1255,8 @@ For the fields in `books.json`, see ["Export format" in README.md](../../README.
 | Data integrity | Data is not corrupted if saving or importing fails midway | Changes are applied in a transaction and rolled back on failure |
 | Data integrity | A sync that fails or is interrupted does not corrupt or lose data on any computer | Writing to this computer happens at the end in a single transaction. The cloud is checked for rewrites before and right after sending, so other computers' changes are not overwritten. Covers are sent before the sync data. Nothing is sent while the cloud has unreadable records. A backup is saved before the first sync ([8.7](#87-sync), [8.8](#88-first-sync)) |
 | Data integrity | Editing on several computers leads to the same result on every computer | For each book and note, the newer update time wins; on a tie, deletion wins, then the cloud side. Computer clock differences are corrected by the difference from Google's server time ([8.7](#87-sync)) |
-| Data integrity | Existing data keeps working when an update changes the data structure | Schema versioning with automatic migration. Data created by a newer version is not opened; the user is told why. The sync data also has a format version; data in a newer format is neither read nor overwritten |
-| Data portability | Users can take their data out at any time | Export in 3 formats. The JSON format is simple and documented |
+| Data integrity | Existing data keeps working when an update changes the data structure | Schema versioning with automatic migration. Data created by a newer version is not opened; the user is told why. The sync data and the JSON export also have a format version; data in a newer format is neither read nor overwritten. The version is raised whenever an older app would misread the data (e.g. the Stopped status) |
+| Data portability | Users can take their data out at any time, and bring in data from other services | Export in 4 formats (plus the notes of one book). The JSON format is simple and documented. Markdown can be read by note apps. Books can be added from Goodreads and Booklog CSV files |
 | Responsiveness | Heavy work does not freeze the UI | Image processing and ZIP creation run in separate isolates, with a progress indicator |
 | Privacy | User data is not sent anywhere the user has not chosen | The only communication is sending an ISBN during lookup and, when sync is used (after signing in), exchanging data with the user's own Google Drive. Sync uses only the app-specific area with the `drive.appdata` permission and does not read the user's other files. Settings are not sent. Signing out also invalidates the token on Google's side |
 | Security | Sign-in credentials do not leak | Credentials are stored in the OS secure storage. Sign-in uses PKCE and `state`, and the redirect from the browser is received only on the computer itself (127.0.0.1). The Google client ID is not included in the repository |
@@ -1192,6 +1282,9 @@ For the fields in `books.json`, see ["Export format" in README.md](../../README.
 | Settings are not synced | Display language, color theme, etc. are set on each computer |
 | Covers no longer used stay on Google Drive for a while | Deleted after 7 days or more (immediately when "every computer" is chosen in "Delete all data") |
 | Only the library and an open book screen are reloaded automatically after a sync | An open search or tag manager screen shows the changes only after it is reopened |
+| Version 1.2.0 and earlier cannot read data with the Stopped status (sync data format v2, export format v2, schema v5) | Once a newer version sends the sync data, 1.2.0 stops syncing and asks for an update. Update the app on every computer |
+| The Booklog CSV format was implemented from public information, without a real export file | If the actual file differs from what was assumed (header row, date format, tag separator), some fields may not be read ([9.6](#96-goodreads-and-booklog-csv-files)) |
+| CSV imports have no covers, and Markdown export cannot be imported | Covers are set by hand. Use JSON + images (ZIP) for backups |
 
 ---
 

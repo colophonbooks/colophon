@@ -69,7 +69,7 @@ void main() {
 
       final json = jsonDecode(utf8.decode(archive.findFile('books.json')!.content)) as Map;
       expect(json['format'], 'colophon');
-      expect(json['version'], 1);
+      expect(json['version'], backupFormatVersion);
       final first = (json['books'] as List).firstWhere((b) => b['uuid'] == 'uuid-1') as Map;
       expect(first['status'], 'reading');
       expect(first['cover'], 'covers/uuid-1.png');
@@ -85,6 +85,14 @@ void main() {
       final archive = Archive()
         ..addFile(ArchiveFile.bytes('books.json', utf8.encode('{"format":"other","version":1,"books":[]}')));
       expect(readBackup(ZipEncoder().encodeBytes(archive)), throwsA(isA<InvalidBackupException>()));
+    });
+
+    test('中断のステータスと読んだ割合も往復で残る', () async {
+      repo.saveBook(sampleBook(uuid: 'uuid-3', title: '途中でやめた本', status: ReadingStatus.stopped, progress: 30));
+
+      final back = (await readBackup(exportZip(repo.getAllBooks()))).firstWhere((b) => b.uuid == 'uuid-3');
+      expect(back.status, ReadingStatus.stopped);
+      expect(back.progress, 30);
     });
 
     test('新しい形式バージョンのファイルは読み込まない', () async {

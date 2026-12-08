@@ -18,8 +18,9 @@ import 'cover_image.dart';
 import 'isbn.dart';
 
 /// JSON エクスポートの形式名とバージョン。構造を変えたらバージョンを上げる。
+/// - 2: ステータスに「中断」（stopped）を追加（1 しか読めない版では「未設定」として取り込まれてしまう）
 const backupFormatName = 'colophon';
-const backupFormatVersion = 1;
+const backupFormatVersion = 2;
 const backupJsonFileName = 'books.json';
 
 /// Colophon のデータではないファイル。
@@ -133,7 +134,7 @@ String exportText(
     field(l.fieldPublisher, b.publisher);
     field(l.fieldIsbn, b.isbn);
     field(l.fieldEdition, b.edition);
-    final progress = b.status == ReadingStatus.reading && b.progress != null
+    final progress = b.status.hasProgress && b.progress != null
         ? ' (${l.progressPercent(b.progress!)})'
         : '';
     field(l.fieldStatus, '${l.status(b.status)}$progress');
@@ -149,20 +150,56 @@ String exportText(
         ..writeln()
         ..writeln('[${l.notesSection}]');
       for (final n in b.notes) {
-        // お気に入りは、どの表示言語でも同じ「★」を目印にする
-        final head = [
-          if (n.favorite) '★',
-          if (n.category != null) '[${l.category(n.category)}]',
-          if (n.page != null) 'p.${n.page}',
-        ].join(' ');
-        out.writeln(head.isEmpty ? '-' : '- $head');
-        for (final line in n.body.split('\n')) {
-          out.writeln('  $line');
-        }
+        _writeNote(out, n, l);
       }
     }
   }
   return out.toString();
+}
+
+/// ノート1件を「- ★ [分類] p.ページ」の見出しと、字下げした本文で書く。
+void _writeNote(StringBuffer out, Note n, AppLocalizations l) {
+  // お気に入りは、どの表示言語でも同じ「★」を目印にする
+  final head = [
+    if (n.favorite) '★',
+    if (n.category != null) '[${l.category(n.category)}]',
+    if (n.page != null) 'p.${n.page}',
+  ].join(' ');
+  out.writeln(head.isEmpty ? '-' : '- $head');
+  for (final line in n.body.split('\n')) {
+    out.writeln('  $line');
+  }
+}
+
+/// 1冊分のノートだけを書き出すテキスト。先頭に書籍名と著者・訳者を書き、
+/// [notes]（書き出すと選んだノート）を1行ずつ空けて並べる。
+String exportNotesText(Book book, List<Note> notes, AppLocalizations l) {
+  final out = StringBuffer()..writeln(book.title);
+  for (final (label, value) in [(l.fieldAuthor, book.author), (l.fieldTranslator, book.translator)]) {
+    if (value != null && value.trim().isNotEmpty) out.writeln('$label: $value');
+  }
+  out.writeln('========================================');
+  for (final n in notes) {
+    out.writeln();
+    _writeNote(out, n, l);
+  }
+  return out.toString();
+}
+
+/// 書籍名から、どの OS でもファイル名に使える文字列を作る。
+/// ファイル名に使えない文字は「_」に置き換え、60文字までにする。使える文字が残らなければ空文字。
+String fileNameStem(String title) {
+  var stem = title
+      .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), '_')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  final runes = stem.runes.toList();
+  if (runes.length > 60) stem = String.fromCharCodes(runes.take(60));
+  // Windows は末尾のピリオド・空白をファイル名に使えない。先頭のピリオドは macOS・Linux で隠しファイルになる
+  stem = stem.replaceAll(RegExp(r'[. ]+$'), '').replaceFirst(RegExp(r'^\.'), '_');
+  // CON・NUL・COM1 などは、Windows では拡張子を付けてもファイル名に使えない
+  if (RegExp(r'^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])$', caseSensitive: false).hasMatch(stem)) stem = '${stem}_';
+  return stem;
 }
 
 /// 通し番号（1始まり）。冊数に応じて桁をそろえ、最低3桁にする。
@@ -192,17 +229,9 @@ Future<Uint8List> exportTextWithCovers(List<Book> books, AppLocalizations l, {Da
   });
 }
 
-/// 書影の画像ファイル名（例: 001_サピエンス全史.jpg）。
-/// どの OS でも使えるよう、ファイル名に使えない文字は「_」に置き換え、書籍名は60文字までにする。
+/// 書影の画像ファイル名（例: 001_サピエンス全史.jpg）。書籍名の部分は [fileNameStem] で作る。
 String coverFileName(String number, Book book) {
-  var title = book.title
-      .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), '_')
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .trim();
-  final runes = title.runes.toList();
-  if (runes.length > 60) title = String.fromCharCodes(runes.take(60));
-  // Windows は末尾のピリオド・空白をファイル名に使えない
-  title = title.replaceAll(RegExp(r'[. ]+$'), '');
+  final title = fileNameStem(book.title);
   final ext = extensionOfMime(book.coverType);
   return title.isEmpty ? '$number.$ext' : '${number}_$title.$ext';
 }

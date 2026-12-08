@@ -312,6 +312,12 @@ abstract class AppLocalizations {
   /// **'Reading'**
   String get statusReading;
 
+  /// No description provided for @statusStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped'**
+  String get statusStopped;
+
   /// No description provided for @statusFinished.
   ///
   /// In en, this message translates to:
@@ -966,6 +972,90 @@ abstract class AppLocalizations {
   /// **'There are no books to export.'**
   String get exportEmpty;
 
+  /// No description provided for @exportNotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Export notes'**
+  String get exportNotes;
+
+  /// No description provided for @exportNotesFavoritesOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Only ★ (favorite) notes'**
+  String get exportNotesFavoritesOnly;
+
+  /// No description provided for @exportNotesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No notes selected} =1{1 note will be exported} other{{count} notes will be exported}}'**
+  String exportNotesCount(int count);
+
+  /// No description provided for @exportNotesAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Export'**
+  String get exportNotesAction;
+
+  /// No description provided for @exportNotesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'This book has no notes to export.'**
+  String get exportNotesEmpty;
+
+  /// No description provided for @exportNotesSaveFirstTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save before exporting?'**
+  String get exportNotesSaveFirstTitle;
+
+  /// No description provided for @exportNotesSaveFirstBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You have changes that have not been saved. Only saved content is exported.'**
+  String get exportNotesSaveFirstBody;
+
+  /// No description provided for @exportNotesSaveAndExport.
+  ///
+  /// In en, this message translates to:
+  /// **'Save and export'**
+  String get exportNotesSaveAndExport;
+
+  /// No description provided for @exportMarkdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Markdown (one file per book)'**
+  String get exportMarkdown;
+
+  /// No description provided for @exportMarkdownDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'For note apps such as Obsidian. Saved as a ZIP with covers. Cannot be imported back.'**
+  String get exportMarkdownDesc;
+
+  /// No description provided for @importFoundCsv.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 book was found in the {source} CSV.} other{{count} books were found in the {source} CSV.}}'**
+  String importFoundCsv(int count, String source);
+
+  /// No description provided for @importCsvUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'This CSV is in neither the Goodreads nor the Booklog format.'**
+  String get importCsvUnknown;
+
+  /// No description provided for @importRatingNote.
+  ///
+  /// In en, this message translates to:
+  /// **'{source} rating: ★{rating}'**
+  String importRatingNote(String source, int rating);
+
+  /// No description provided for @sourceBooklog.
+  ///
+  /// In en, this message translates to:
+  /// **'Booklog'**
+  String get sourceBooklog;
+
   /// No description provided for @importTitle.
   ///
   /// In en, this message translates to:
@@ -1457,6 +1547,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This data was synced by a newer version of Colophon. Please update the app.'**
   String get syncErrorNewerFormat;
+
+  /// No description provided for @syncFormatNoticeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Update your other computers too'**
+  String get syncFormatNoticeTitle;
+
+  /// No description provided for @syncFormatNoticeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This version adds the reading status “Stopped” and a new sync data format. Please update Colophon to 1.3.0 or later on the other computers you sync with. Until then, syncing stops on those computers (no data is lost).'**
+  String get syncFormatNoticeBody;
 
   /// No description provided for @syncErrorRemoteCorrupt.
   ///

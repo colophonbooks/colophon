@@ -138,7 +138,7 @@ class StatusBadge extends StatelessWidget {
     final colors = (theme.extension<StatusColors>() ?? StatusColors.fromScheme(theme.colorScheme))
         .of(status);
     var text = l.status(status);
-    if (status == ReadingStatus.reading && progress != null) {
+    if (status.hasProgress && progress != null) {
       text = '$text ${l.progressPercent(progress!)}';
     }
     return Container(

@@ -308,6 +308,19 @@ void main() {
       expect(deleted.keys, unorderedEquals(['uuid', 'createdAt', 'updatedAt', 'deletedAt']));
     });
 
+    test('中断のステータスと読んだ割合を同期データで受け渡せる', () {
+      final snapshot = SyncSnapshot.fromJson({
+        'version': syncFormatVersion,
+        'books': [
+          {'uuid': 'a', 'title': 'T', 'status': 'stopped', 'progress': 30, 'updatedAt': '2026-10-15T09:00:00.000Z'},
+        ],
+      });
+      expect(snapshot.books.single.status, 'stopped');
+      expect(snapshot.books.single.progress, 30);
+      expect(snapshot.toJson()['version'], greaterThanOrEqualTo(2),
+          reason: '「中断」を「未設定」に読み替える古い版（形式 1）に書き戻させない');
+    });
+
     test('範囲外・未知の値は直して読み、読めない記録は飛ばす', () {
       final snapshot = SyncSnapshot.fromJson({
         'version': 1,
