@@ -4,7 +4,7 @@
 
 | Item | Details |
 |---|---|
-| Scope | Colophon 1.2.0 (DB schema v4 / export format v1 / sync data format v1) |
+| Scope | Colophon 1.3.0 (DB schema v5 / export format v2 / sync data format v2) |
 | Purpose of this document | Defines *what* the app does and *how it behaves*. Implementation-level classes, methods, and SQL are covered in the [Detailed Design](detail-design.md) |
 | Created | 2026-10-14 |
 
@@ -25,6 +25,7 @@
 | 1.10 | 2026-10-18 | Added sorting the list by status (Not set → Finished / Finished → Not set) (F-09, SC-01) |
 | 1.11 | 2026-10-18 | Updated the target version to 1.2.0 |
 | 1.12 | 2026-12-08 | Added the Stopped reading status (F-05, SC-02, SC-03, [6.5](#65-codes), [7.1](#71-reading-status); sync data format v2 and export format v2), exporting the notes of one book (F-16, SC-13, [8.11](#811-exporting-the-notes-of-a-book)), Markdown export (F-11, [8.4](#84-export)), adding books from Goodreads and Booklog CSV files (F-12, [8.5](#85-import), [9.6](#96-goodreads-and-booklog-csv-files)), and a notice after updating from an earlier version that asks the user to update their other computers. Added the related constraints |
+| 1.13 | 2026-12-08 | Updated the target version to 1.3.0 |
 
 ## Contents
 

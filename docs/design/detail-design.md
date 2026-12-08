@@ -4,7 +4,7 @@
 
 | Item | Details |
 |---|---|
-| Scope | Colophon 1.2.0 (DB schema v4 / export format v1 / sync data format v1) |
+| Scope | Colophon 1.3.0 (DB schema v5 / export format v2 / sync data format v2) |
 | Purpose of this document | Describes which classes, methods, and SQL implement the functions defined in the [Basic Design](basic-design.md) |
 | Created | 2026-10-14 |
 
@@ -25,6 +25,7 @@
 | 1.10 | 2026-10-18 | Added sorting the list by status (`BookSort.statusAscending`, `statusDescending`) (the list query) |
 | 1.11 | 2026-10-18 | Updated the target version to 1.2.0 |
 | 1.12 | 2026-12-08 | Added the Stopped status (`ReadingStatus.stopped`, `hasProgress`; schema v5 with foreign keys off during migration ([4.3](#43-schema-migration)), status sort, status colors and icon ([5.12](#512-color-themes)), export format v2 and sync data format v2 ([5.16.2](#5162-sync-data-format))), exporting the notes of one book ([5.17](#517-exporting-the-notes-of-a-book)), Markdown export ([5.8](#58-export)), Goodreads and Booklog CSV import ([5.18](#518-goodreads-and-booklog-csv-import)), and a notice after updating from an earlier version that asks the user to update their other computers (`_SyncFormatNotice`). Updated the related files, classes, messages, constants, and tests |
+| 1.13 | 2026-12-08 | Updated the target version to 1.3.0 |
 
 ## Contents
 
