@@ -26,6 +26,7 @@
 | 1.11 | 2026-10-18 | Updated the target version to 1.2.0 |
 | 1.12 | 2026-12-08 | Added the Stopped status (`ReadingStatus.stopped`, `hasProgress`; schema v5 with foreign keys off during migration ([4.3](#43-schema-migration)), status sort, status colors and icon ([5.12](#512-color-themes)), export format v2 and sync data format v2 ([5.16.2](#5162-sync-data-format))), exporting the notes of one book ([5.17](#517-exporting-the-notes-of-a-book)), Markdown export ([5.8](#58-export)), Goodreads and Booklog CSV import ([5.18](#518-goodreads-and-booklog-csv-import)), and a notice after updating from an earlier version that asks the user to update their other computers (`_SyncFormatNotice`). Updated the related files, classes, messages, constants, and tests |
 | 1.13 | 2026-12-08 | Updated the target version to 1.3.0 |
+| 1.14 | 2026-12-10 | Checked the Booklog CSV against a real export file and replaced "What is not confirmed for Booklog" with "What a real Booklog export showed" ([5.18](#518-goodreads-and-booklog-csv-import)). Changed the Japanese `importRatingNote` to "{source}の評価" and added a test in the real export's shape |
 
 ## Contents
 
@@ -1829,7 +1830,7 @@ Author: Yuval Noah Harari
 | ISBN | The first candidate that is a valid ISBN after removing `=`, `"`, and whitespace (Goodreads writes `="…"`), stored with `normalizeIsbn`. None → null |
 | Dates | `yyyy-m-d` or `yyyy/m/d`, optionally followed by a space or `T` and `h:mm` or `h:mm:ss`. Nonexistent dates such as `0000-00-00` are null. A finish date ignores the time; the created time is read as the device's local time and converted to UTC (0:00 without a time). No created time → the import time |
 | Tags | Duplicates by `tagKey` are removed, keeping the first spelling |
-| Rating | An integer 1–5 becomes an Impressions note `importRatingNote(source, rating)` (e.g. "Goodreads の評価：★4", "Booklog rating: ★4"; written in the display language at import time). 0, blank, and out-of-range values give no note |
+| Rating | An integer 1–5 becomes an Impressions note `importRatingNote(source, rating)` (e.g. "Goodreadsの評価：★4" and "ブクログの評価：★4" in Japanese, "Booklog rating: ★4" in English; written in the display language at import time). 0, blank, and out-of-range values give no note |
 | Notes | Created time = the import time. Notes whose text is blank after conversion are dropped |
 | Applying | `runImport` offers only `ImportMode.merge`, then `applyImport` ([5.9](#59-import)): skipped when the uuid or the ISBN matching key already exists. Covers, translator, supervisor, edition, and progress are not set |
 
@@ -1869,17 +1870,21 @@ Author: Yuval Noah Harari
 | `読書メモ(非公開)`, `非公開メモ`, `読書メモ` (the first with a value) | Memo note |
 | `カテゴリ`, `発行年`, `ジャンル`, `ページ数`, `価格` | Not used |
 
-Column order assumed without a header row (`_booklogColumns`): `サービスID`, `アイテムID`, `13桁ISBN`, `カテゴリ`, `評価`, `読書状況`, `レビュー`, `タグ`, `読書メモ(非公開)`, `登録日時`, `読了日`, `タイトル`, `作者名`, `出版社名`, `発行年`, `ジャンル`, `ページ数`, `価格` (the last columns may be missing).
+Column order assumed without a header row (`_booklogColumns`): `サービスID`, `アイテムID`, `13桁ISBN`, `カテゴリ`, `評価`, `読書状況`, `レビュー`, `タグ`, `読書メモ(非公開)`, `登録日時`, `読了日`, `タイトル`, `作者名`, `出版社名`, `発行年`, `ジャンル`, `ページ数`, `価格` (the last columns may be missing; a real export has 17 columns up to `ページ数`, and `ジャンル` holds values such as 本 (book) and 電子書籍 (e-book)).
 
-**What is not confirmed for Booklog**: the Booklog format was implemented from publicly available descriptions, without a real export file. Three points are unconfirmed, and the code accepts each variation:
+**What a real Booklog export showed** (2026-12-10): the import was first written from publicly available descriptions and later checked against a real export file. Besides the real shape, the code still accepts the other shapes the public descriptions suggested.
 
-| Unconfirmed point | How the code copes |
-|---|---|
-| Whether there is a header row (and its exact column names) | Reads columns by name when a header row is recognized; otherwise by the column order above. The memo column is looked up under three names |
-| Date format | Both `yyyy-mm-dd` and `yyyy/mm/dd`, with or without a time. `0000-00-00` (a common "no date" value) is treated as empty |
-| Tag separator | Splits on commas, `、`, and whitespace (a tag containing a space is therefore split) |
+| Item | Real export | How the code handles it |
+|---|---|---|
+| Header row | None. 17 columns, all quoted with `"…"` (no `価格` column) | Reads by the column order above. A recognized header row is read by name, and the memo column is looked up under three names |
+| Encoding and line breaks | Shift_JIS (CP932). CRLF both between rows and inside fields | Decoded with `decodeTextFile`; CRLF becomes LF |
+| Dates | `2026-12-08 17:57:14`. The finish date also has a time, such as `2026-12-10 00:00:00`, or is empty | Read as `yyyy-mm-dd` with a time. `yyyy/mm/dd` and `0000-00-00` (treated as empty) are also accepted |
+| Tag separator | Commas (`古典,中国古典`) | Splits on commas, `、`, and whitespace (a tag containing a space is therefore split) |
+| Rating | `0` when unrated | 0 makes no note |
+| E-books | `サービスID` 7, an `アイテムID` that is not an ISBN (e.g. `044909`), and an empty `13桁ISBN` | No ISBN |
+| Characters outside Shift_JIS | 髙 appears as `?` (0x3F) | Cannot be restored because the original is not in the CSV; the user corrects it after importing |
 
-When a real export file becomes available, these rules and the tests in `test/csv_import_test.dart` (which use hand-made files) should be checked against it.
+`test/csv_import_test.dart` has a test in the same shape as the real export.
 
 **CP932 table**: `tool/cp932/generate.py` decodes every double-byte code (lead bytes 0x81–0x9F and 0xE0–0xFC, trail bytes 0x40–0xFC) with Python's `cp932` codec and writes `cp932DoubleByteTable` (189 characters per lead byte; unassigned codes are U+FFFD) to `lib/services/cp932_table.dart`. Rerun it only if the table needs to be rebuilt; the generated file is committed.
 
@@ -2066,5 +2071,5 @@ Run with `flutter test` (271 tests as of 2026-10-15). Tests that use the databas
 | `test/auto_sync_test.dart` | Automatic sync, sync on exit, open book screen | Change notifications (not for sync writes), syncing at startup and after changes with extended and maximum delays, changes during a sync, not proceeding while a choice is pending, sync on exit, retrying temporary failures and not retrying others, sign-out cancels the schedule, SC-12 display and "Close without syncing", refreshing a book changed by sync, closing a book deleted on another computer and not reviving it on save |
 | `test/note_export_test.dart` | `exportNotesText`, `fileNameStem`, notes export on SC-03 | Title, author, and translator at the top and chosen notes separated by blank lines, no author/translator lines when empty, file name rules (forbidden characters, trailing periods, leading period, Windows reserved names), filtering by category and ★ and the file name `title_Notes.txt`, no export with every category unchecked, a book without notes, saving unsaved changes first, cancelling the save confirmation |
 | `test/markdown_export_test.dart` | `markdown_export.dart` | Front matter and body, cover links with `(` and `)` encoded, no progress outside Reading and Stopped, one file per book with covers in `covers/` and numbering for same names (including names differing only in case) |
-| `test/csv_import_test.dart` | `csv_import.dart`, `text_encoding.dart`, CSV import screen | CSV parsing (quotes, line breaks, `""`, CRLF, a `"` inside an unquoted field, last line without a line break), UTF-8 with and without BOM and Shift_JIS (Windows extended characters), Goodreads (every mapped field, shelves to statuses and tags, user-made exclusive shelves, CRLF and character references in reviews, empty reviews, rating note language, no duplicates on a second import), Booklog (positional Shift_JIS without a header, header in another order with UTF-8 BOM, English service name), rejecting other CSVs, the import dialog offering only "Add" |
+| `test/csv_import_test.dart` | `csv_import.dart`, `text_encoding.dart`, CSV import screen | CSV parsing (quotes, line breaks, `""`, CRLF, a `"` inside an unquoted field, last line without a line break), UTF-8 with and without BOM and Shift_JIS (Windows extended characters), Goodreads (every mapped field, shelves to statuses and tags, user-made exclusive shelves, CRLF and character references in reviews, empty reviews, rating note language, no duplicates on a second import), Booklog (positional Shift_JIS without a header, the real export's shape (all quoted, 17 columns, CRLF inside fields, comma-separated tags, "?", e-books), header in another order with UTF-8 BOM, English service name), rejecting other CSVs, the import dialog offering only "Add" |
 | `test/helpers.dart` / `test/sync_fakes.dart` | — | Creating a test DB and sample books / fakes for sync tests (sign-in, Drive, etc.) |

@@ -52,7 +52,7 @@ CsvImport readCsvImport(List<int> bytes, AppLocalizations l, {DateTime? now}) {
   if (_booklogHeaderNames.any(header.contains) && header.contains('タイトル')) {
     return CsvImport(CsvSource.booklog, [for (final r in rows.skip(1)) ?_booklogBook(_Row(header, r), l, at)]);
   }
-  // ブクログの書き出しは列名の行がないことがあるため、公開されている列の並びで読む
+  // ブクログの書き出しには列名の行がないため、決まった列の並びで読む
   if (rows.every(_looksLikeBooklogRow)) {
     return CsvImport(CsvSource.booklog, [for (final r in rows) ?_booklogBook(_Row(_booklogColumns, r), l, at)]);
   }
@@ -212,7 +212,7 @@ String _htmlToText(String html) => html
 // ブクログ
 // ---------------------------------------------------------------------------
 
-/// ブクログの書き出しの列の並び（公開されている情報による）。末尾の列はない版もある。
+/// ブクログの書き出しの列の並び。実際の書き出し（2026-12-10）は「ページ数」までの17列で、「価格」の列はなかった。
 const _booklogColumns = [
   'サービスID', 'アイテムID', '13桁ISBN', 'カテゴリ', '評価', '読書状況', 'レビュー', 'タグ',
   '読書メモ(非公開)', '登録日時', '読了日', 'タイトル', '作者名', '出版社名', '発行年', 'ジャンル', 'ページ数', '価格',
@@ -249,7 +249,7 @@ Book? _booklogBook(_Row r, AppLocalizations l, DateTime at) {
     tags: [
       // 「読みたい」を未読に置き換えると「積読」と区別できなくなるため、元の状態をタグで残す
       if (state == '読みたい') '読みたい',
-      // 区切りの記号は確かめられていないため、カンマ・読点・空白のどれでも分ける
+      // 実際の書き出しはカンマ区切り。公開されている情報には読点・空白の例もあるため、それでも分ける
       ..._splitList(r['タグ'], RegExp(r'[,、\s]+')),
     ],
     createdAt: _parseDateTime(r['登録日時']),
@@ -299,7 +299,7 @@ Book _book({
   );
 }
 
-/// 評価（1〜5）を「Goodreads の評価：★4」のような感想のノートにする。0・空・範囲外は評価なし。
+/// 評価（1〜5）を「Goodreadsの評価：★4」のような感想のノートにする。0・空・範囲外は評価なし。
 Note? _ratingNote(CsvSource source, String? value, AppLocalizations l, DateTime at) {
   final rating = int.tryParse(value ?? '');
   if (rating == null || rating < 1 || rating > 5) return null;

@@ -93,7 +93,7 @@ void main() {
       expect(b.createdAt, DateTime(2024, 1, 10).toUtc());
       expect(b.tags, ['favorites', 'dystopia'], reason: 'ステータスの棚はタグにしない');
       expect(b.notes.map((n) => (n.category, n.body)), [
-        (NoteCategory.impression, 'Goodreads の評価：★4'),
+        (NoteCategory.impression, 'Goodreadsの評価：★4'),
         (NoteCategory.impression, 'Great book.\n\nTom & Jerry'),
         (NoteCategory.memo, 'my private, note'),
       ]);
@@ -165,7 +165,7 @@ void main() {
       expect(b.createdAt, DateTime(2020, 8, 3, 12, 34, 56).toUtc());
       expect(b.tags, ['小説', '文春文庫']);
       expect(b.notes.map((n) => (n.category, n.body)), [
-        (NoteCategory.impression, 'ブクログ の評価：★4'),
+        (NoteCategory.impression, 'ブクログの評価：★4'),
         (NoteCategory.impression, '面白かった'),
         (NoteCategory.memo, '自分用メモ'),
       ]);
@@ -181,6 +181,41 @@ void main() {
       expect(ebook.status, ReadingStatus.unread);
       expect(ebook.tags, isEmpty);
       expect(ebook.isbn, isNull, reason: 'ISBN でないアイテムID は使わない');
+    });
+
+    test('実際の書き出しと同じ形（全列を引用符で囲む17列・CRLF・列の中の改行・カンマ区切りのタグ・電子書籍）を読む', () {
+      // 2026-12-10 にブクログから書き出したファイルと同じ形。本文は作り直した
+      final csv = '"1","404400174X","9784044001742","","4","読み終わった","原文と邦訳,\r\n読みやすい",'
+          '"古典,中国古典","非公開メモ,\r\n2行目","2026-12-08 17:57:14","2026-12-10 00:00:00",'
+          '"貞観政要 (角川ソフィア文庫)","湯浅邦弘","KADOKAWA","2017","本","208"\r\n'
+          '"1","4620327832","9784620327839","","0","読みたい","","","","2026-12-10 12:04:23","",'
+          '"銃を置け、戦争を終わらせよう","?村薫","毎日新聞出版","2023","本",""\r\n'
+          '"7","044909","","","0","読みたい","","","","2026-12-10 12:11:59","","アイヌ神謡集","知里 幸恵","青空文庫","2008","電子書籍",""\r\n';
+      final result = readCsvImport(encodeCp932(csv), ja, now: now);
+      expect(result.source, CsvSource.booklog);
+      expect(result.books, hasLength(3));
+
+      final b = result.books[0];
+      expect((b.title, b.author, b.publisher, b.isbn), ('貞観政要 (角川ソフィア文庫)', '湯浅邦弘', 'KADOKAWA', '9784044001742'));
+      expect(b.status, ReadingStatus.finished);
+      expect(b.readDates, [const LocalDate(2026, 12, 10)]);
+      expect(b.createdAt, DateTime(2026, 12, 8, 17, 57, 14).toUtc());
+      expect(b.tags, ['古典', '中国古典']);
+      expect(b.notes.map((n) => (n.category, n.body)), [
+        (NoteCategory.impression, 'ブクログの評価：★4'),
+        (NoteCategory.impression, '原文と邦訳,\n読みやすい'),
+        (NoteCategory.memo, '非公開メモ,\n2行目'),
+      ]);
+
+      final wanted = result.books[1];
+      expect(wanted.author, '?村薫', reason: 'ブクログが Shift_JIS で表せない字（髙）を「?」にして書き出すため、元の字には戻せない');
+      expect(wanted.status, ReadingStatus.unread);
+      expect(wanted.tags, ['読みたい']);
+      expect(wanted.notes, isEmpty, reason: '評価 0・空のレビューやメモはノートにしない');
+
+      final ebook = result.books[2];
+      expect(ebook.title, 'アイヌ神謡集');
+      expect(ebook.isbn, isNull, reason: '電子書籍（サービスID 7）のアイテムID は ISBN ではない');
     });
 
     test('列名の行があれば、列の並びが違っても列名で読む（UTF-8・BOM 付きも可）', () {

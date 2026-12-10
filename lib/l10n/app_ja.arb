@@ -166,7 +166,7 @@
   "exportMarkdownDesc": "ノートアプリ（Obsidian など）で読める形式です。書影も含めて ZIP で保存します。インポートには使えません。",
   "importFoundCsv": "{count, plural, other{{source} の CSV に{count}冊の書籍が見つかりました。}}",
   "importCsvUnknown": "この CSV は Goodreads・ブクログのどちらの形式でもありません。",
-  "importRatingNote": "{source} の評価：★{rating}",
+  "importRatingNote": "{source}の評価：★{rating}",
   "sourceBooklog": "ブクログ",
 
   "importTitle": "インポート",

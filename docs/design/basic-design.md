@@ -26,6 +26,7 @@
 | 1.11 | 2026-10-18 | Updated the target version to 1.2.0 |
 | 1.12 | 2026-12-08 | Added the Stopped reading status (F-05, SC-02, SC-03, [6.5](#65-codes), [7.1](#71-reading-status); sync data format v2 and export format v2), exporting the notes of one book (F-16, SC-13, [8.11](#811-exporting-the-notes-of-a-book)), Markdown export (F-11, [8.4](#84-export)), adding books from Goodreads and Booklog CSV files (F-12, [8.5](#85-import), [9.6](#96-goodreads-and-booklog-csv-files)), and a notice after updating from an earlier version that asks the user to update their other computers. Added the related constraints |
 | 1.13 | 2026-12-08 | Updated the target version to 1.3.0 |
+| 1.14 | 2026-12-10 | Revised the Booklog CSV format to match a real export file ([9.6](#96-goodreads-and-booklog-csv-files)). Added the constraint that characters outside Shift_JIS become "?". The Japanese rating note now reads 「ブクログの評価」 without a space |
 
 ## Contents
 
@@ -1232,7 +1233,7 @@ Books registered in other reading services can be added from the CSV file that t
 | Item | Goodreads | Booklog (ブクログ) |
 |---|---|---|
 | Getting the file | On the website: My Books → Import and export → Export Library | In a PC browser: the bookshelf's Settings (設定) → Export (エクスポート) (from public information) |
-| Recognized by | A header row with `Title` and `Exclusive Shelf` | A header row with `タイトル` and the Booklog column names, or, without a header row, rows in the publicly documented column order |
+| Recognized by | A header row with `Title` and `Exclusive Shelf` | Rows that fit the fixed column order (a real export has no header row). A header row with `タイトル` and the Booklog column names is read by name |
 | Character encoding | UTF-8 (with or without BOM) or Windows Shift_JIS (CP932), detected from the contents | Same |
 | Taken in | Title, authors, publisher, ISBN, status, finish date, date added, shelves as tags, rating, review, private notes | Title, author, publisher, ISBN, reading state, finish date, date registered, tags, rating, review, private memo |
 | Status | read → Finished, currently-reading → Reading, to-read → Unread (tag `to-read`), shelves often used for abandoned books (`did-not-finish`, `dnf`, `abandoned`) → Stopped, others → Not set | 読み終わった → Finished, いま読んでる → Reading, 積読 → Unread, 読みたい → Unread (tag `読みたい`), others → Not set |
@@ -1241,8 +1242,9 @@ Books registered in other reading services can be added from the CSV file that t
 
 - "Want to read" books become Unread, and the original shelf name is kept as a tag so they can still be told apart from books owned but not read yet.
 - Goodreads shelves become tags, except the standard ones (`read`, `currently-reading`, `to-read`, `did-not-finish`), which are expressed by the status. A shelf the user made exclusive (e.g. `dnf`, `owned`) is kept as a tag too.
-- The rating note uses the display language at import time (e.g. "Goodreads の評価：★4" in Japanese).
-- **The Booklog format was implemented from public descriptions, without a real export file.** Whether the file has a header row, the date format, and the tag separator are unconfirmed. The import therefore accepts a header row or none (then the columns are read in the documented order), dates as `yyyy-mm-dd` or `yyyy/mm/dd` with or without a time (`0000-00-00` counts as empty), and tags separated by commas, `、`, or spaces. Column-level details are in the [Detailed Design](detail-design.md#518-goodreads-and-booklog-csv-import).
+- The rating note uses the display language at import time (e.g. "Goodreadsの評価：★4" in Japanese).
+- **The Booklog format was checked against a real export file (2026-12-10).** It has no header row and 17 columns, all quoted (Shift_JIS, CRLF line breaks). Dates are `yyyy-mm-dd hh:mm:ss` (the finish date too, with 00:00:00), tags are separated by commas, an unrated book has 0, and e-books (such as Aozora Bunko) have an empty ISBN column. To be safe, the import also accepts a header row, dates as `yyyy/mm/dd` (`0000-00-00` counts as empty), and tags separated by `、` or spaces.
+- Booklog writes characters that Shift_JIS cannot represent (such as 髙) as "?". The original character is not in the CSV, so it cannot be restored; the user corrects it after importing. Column-level details are in the [Detailed Design](detail-design.md#518-goodreads-and-booklog-csv-import).
 
 ---
 
@@ -1284,7 +1286,7 @@ Books registered in other reading services can be added from the CSV file that t
 | Covers no longer used stay on Google Drive for a while | Deleted after 7 days or more (immediately when "every computer" is chosen in "Delete all data") |
 | Only the library and an open book screen are reloaded automatically after a sync | An open search or tag manager screen shows the changes only after it is reopened |
 | Version 1.2.0 and earlier cannot read data with the Stopped status (sync data format v2, export format v2, schema v5) | Once a newer version sends the sync data, 1.2.0 stops syncing and asks for an update. Update the app on every computer |
-| The Booklog CSV format was implemented from public information, without a real export file | If the actual file differs from what was assumed (header row, date format, tag separator), some fields may not be read ([9.6](#96-goodreads-and-booklog-csv-files)) |
+| In a Booklog CSV, characters that Shift_JIS cannot represent (such as 髙) are "?" | They cannot be restored; correct them after importing ([9.6](#96-goodreads-and-booklog-csv-files)) |
 | CSV imports have no covers, and Markdown export cannot be imported | Covers are set by hand. Use JSON + images (ZIP) for backups |
 
 ---

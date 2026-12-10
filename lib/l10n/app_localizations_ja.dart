@@ -530,7 +530,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String importRatingNote(String source, int rating) {
-    return '$source の評価：★$rating';
+    return '$sourceの評価：★$rating';
   }
 
   @override
