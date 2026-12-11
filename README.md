@@ -21,7 +21,7 @@ A book library app for book lovers. Keep track of the books you own, your readin
 | Reading status | Not set (default), Unread, Reading, Stopped (stopped partway), Finished. While reading or stopped, you can optionally record your progress (%) |
 | Finish dates | Record every time you finish a book. Books read twice or more show the count in the list |
 | Notes | Add as many as you like. Category (Impressions, Learnings, Memo, Excerpt, Other, or none) and page number are optional. Mark notes as favorites (★) to find them later |
-| Tags | Multiple tags per book. Rename or delete tags in the tag manager |
+| Tags | Multiple tags per book. Add or remove tags on several selected books at once. Rename or delete tags in the tag manager |
 | Search | Search book details and note text. Filter by search fields, status, note category, tags, and finish date |
 | Export | Text (for reading, optionally with cover images in a ZIP), Markdown (one file per book with covers in a ZIP, for note apps such as Obsidian), JSON + images (ZIP), SQLite. The notes of one book can also be exported as text from the book screen, choosing categories and ★ |
 | Import | Restore from ZIP or SQLite, either replacing everything or adding to your library (duplicates are skipped). Add books from a CSV exported from Goodreads or Booklog (ブクログ) |
@@ -157,7 +157,7 @@ How it works, in short:
 
 - Deleted books and notes keep their rows with the deletion time in `deleted_at`, so that deletions can reach other devices. Their content (cover image, note text) is removed
 - Books and notes are matched by `uuid`, and `updated_at` decides which version is newer. Times are corrected by the difference from Google's server clock
-- Renaming or deleting a tag updates `updated_at` of the books that have that tag, so tags travel with their books
+- Renaming or deleting a tag, or editing the tags of selected books, updates `updated_at` of the books whose tags change, so tags travel with their books
 - Google Drive holds one file with all records (`colophon-sync.json`) and one file per cover image, named by its SHA-256, so that only changed covers are transferred
 - Before uploading, the app checks that no other computer uploaded in the meantime; if one did, it merges again first
 

@@ -40,10 +40,16 @@ Future<bool> confirmDialog(
   return result ?? false;
 }
 
-void showMessage(BuildContext context, String message) {
+void showMessage(BuildContext context, String message, {String? actionLabel, VoidCallback? onAction}) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+    ..showSnackBar(SnackBar(
+      content: Text(message),
+      action: actionLabel == null || onAction == null ? null : SnackBarAction(label: actionLabel, onPressed: onAction),
+      // ボタン付きは既定で押すまで消えないため、ボタンのないものと同じく時間で消す（「元に戻す」は数秒あれば足りる）
+      persist: false,
+      duration: onAction == null ? const Duration(seconds: 4) : const Duration(seconds: 8),
+    ));
 }
 
 /// 処理中の表示を出しながら [task] を実行する（閉じられないダイアログ）。

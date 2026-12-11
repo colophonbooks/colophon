@@ -219,6 +219,97 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get selectionCancel => 'Annuler la sélection';
+
+  @override
+  String selectionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count livres sélectionnés',
+      one: '1 livre sélectionné',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get selectAll => 'Tout sélectionner';
+
+  @override
+  String get editTags => 'Modifier les étiquettes';
+
+  @override
+  String bulkTagsTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Modifier les étiquettes de $count livres',
+      one: 'Modifier les étiquettes d’1 livre',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get bulkTagsInputHint =>
+      'Filtrez les étiquettes ou saisissez-en une nouvelle et appuyez sur Entrée';
+
+  @override
+  String bulkTagsCreate(String tag) {
+    return 'Ajouter « $tag » comme nouvelle étiquette';
+  }
+
+  @override
+  String bulkTagsHolders(int count, int total) {
+    return 'Sur $count des $total sélectionnés';
+  }
+
+  @override
+  String get bulkTagsNoTags =>
+      'Aucune étiquette pour l’instant. Saisissez-en une ci-dessus et appuyez sur Entrée pour la créer.';
+
+  @override
+  String get bulkTagsNoChange => 'Aucune modification';
+
+  @override
+  String bulkTagsWillAdd(String tag, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Ajouter « $tag » à $count livres',
+      one: 'Ajouter « $tag » à 1 livre',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bulkTagsWillRemove(String tag, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Retirer « $tag » de $count livres',
+      one: 'Retirer « $tag » d’1 livre',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bulkTagsDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Étiquettes de $count livres modifiées.',
+      one: 'Étiquettes d’1 livre modifiées.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get undo => 'Annuler';
+
+  @override
+  String get apply => 'Appliquer';
+
+  @override
   String get isbnLookup => 'Récupérer les infos à partir de l’ISBN';
 
   @override

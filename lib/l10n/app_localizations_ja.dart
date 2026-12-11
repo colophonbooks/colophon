@@ -216,6 +216,90 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get selectionCancel => '選択をやめる';
+
+  @override
+  String selectionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count冊を選択中',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get selectAll => 'すべて選択';
+
+  @override
+  String get editTags => 'タグを編集';
+
+  @override
+  String bulkTagsTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count冊のタグを編集',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get bulkTagsInputHint => 'タグを絞り込む・新しいタグを入力して Enter';
+
+  @override
+  String bulkTagsCreate(String tag) {
+    return '「$tag」を新しいタグとして付ける';
+  }
+
+  @override
+  String bulkTagsHolders(int count, int total) {
+    return '$total冊中$count冊に付いている';
+  }
+
+  @override
+  String get bulkTagsNoTags => 'タグはまだありません。上の欄に入力して Enter で作れます。';
+
+  @override
+  String get bulkTagsNoChange => '変更はありません';
+
+  @override
+  String bulkTagsWillAdd(String tag, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '「$tag」を$count冊に付ける',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bulkTagsWillRemove(String tag, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '「$tag」を$count冊から外す',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bulkTagsDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count冊のタグを変更しました。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get undo => '元に戻す';
+
+  @override
+  String get apply => '適用';
+
+  @override
   String get isbnLookup => 'ISBNから書籍情報を取得';
 
   @override

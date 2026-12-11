@@ -392,6 +392,43 @@ void main() {
       expect(repo.getBook(id)!.tags, ['残すタグ']);
     });
 
+    test('一括タグ編集のために、削除済みでない書籍のタグをまとめて取得できる', () {
+      final tagged = repo.saveBook(sampleBook(title: 'タグあり', tags: ['SF', '名作']));
+      final untagged = repo.saveBook(sampleBook(title: 'タグなし'));
+      final deleted = repo.saveBook(sampleBook(title: '削除済み', tags: ['SF']));
+      repo.deleteBook(deleted);
+
+      final result = repo.tagsOfBooks([tagged, untagged, deleted, 9999]);
+
+      expect(result.keys, unorderedEquals([tagged, untagged]), reason: '削除済み・存在しない書籍は含めない');
+      expect(result[tagged], unorderedEquals(['SF', '名作']));
+      expect(result[untagged], isEmpty);
+    });
+
+    test('一括タグ編集でタグを置き換えると、置き換えた書籍だけ更新扱いになり、使われなくなったタグは消える', () {
+      final a = repo.saveBook(sampleBook(title: 'A', tags: ['SF', '旧']));
+      final b = repo.saveBook(sampleBook(title: 'B', tags: ['歴史']));
+      final untouched = repo.saveBook(sampleBook(title: '対象外', tags: ['歴史']));
+      final deleted = repo.saveBook(sampleBook(title: '削除済み'));
+      repo.deleteBook(deleted, at: DateTime.utc(2026, 5, 1));
+      var notified = 0;
+      repo.onChanged = () => notified++;
+
+      final count = repo.replaceTags({
+        a: ['SF', '名作'],
+        b: [],
+        deleted: ['削除済みにだけ付けるタグ'],
+      }, at: DateTime.utc(2026, 6, 1));
+
+      expect(count, 2, reason: '削除済みの書籍は飛ばす');
+      expect(repo.getBook(a)!.tags, unorderedEquals(['SF', '名作']));
+      expect(repo.getBook(b)!.tags, isEmpty);
+      expect(repo.getBook(a)!.updatedAt, DateTime.utc(2026, 6, 1));
+      expect(repo.getBook(b)!.updatedAt, DateTime.utc(2026, 6, 1));
+      expect(repo.getBook(untouched)!.updatedAt, DateTime.utc(2026, 1, 2, 3, 4, 5));
+      expect(repo.tagNames(), unorderedEquals(['SF', '名作', '歴史']), reason: '「旧」はどの書籍にも付かなくなった');
+      expect(notified, 1, reason: '同期への通知はまとめて1回');
+    });
   });
 
   test('同じ ISBN の書籍は、ハイフンの有無や ISBN-10／13 の違いを問わず見つけ、削除済みと除外した書籍は含めない', () {

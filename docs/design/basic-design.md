@@ -28,6 +28,7 @@
 | 1.13 | 2026-12-08 | Updated the target version to 1.3.0 |
 | 1.14 | 2026-12-10 | Revised the Booklog CSV format to match a real export file ([9.6](#96-goodreads-and-booklog-csv-files)). Added the constraint that characters outside Shift_JIS become "?". The Japanese rating note now reads 「ブクログの評価」 without a space |
 | 1.15 | 2026-12-11 | Saving a book now asks for confirmation when another book has the same ISBN ([6.3](#63-book-fields)). Corrected the Booklog export steps to "Bookshelf settings" (本棚の設定) |
+| 1.16 | 2026-12-11 | Added bulk tag editing: select several books and add or remove tags on all of them at once (F-08, SC-02, SC-05, SC-14, [8.12](#812-bulk-tag-editing)) |
 
 ## Contents
 
@@ -95,7 +96,7 @@ To let book lovers manage their personal library and reading records in one plac
 | F-05 | Reading status | Not set (default), Unread, Reading, Stopped (stopped reading partway), Finished. Progress (%) can optionally be entered while Reading or Stopped |
 | F-06 | Finish dates | Record multiple finish dates per book. Offers to add today's date when the status becomes Finished |
 | F-07 | Notes | Add, reorder, and delete any number of notes. Each note can be marked as a favorite (★) |
-| F-08 | Tags | Attach multiple tags to a book. Rename or delete tags across all books |
+| F-08 | Tags | Attach multiple tags to a book. Select several books and add or remove tags on all of them at once. Rename or delete tags across all books |
 | F-09 | Library views | Switch between a title list and a cover grid. Sort by recently added, by title, or by status (two directions) |
 | F-10 | Search | Search book details and note text, with various filters |
 | F-11 | Export | Export as text (optionally with covers), Markdown (one file per book, with covers, in a ZIP), JSON + images (ZIP), or SQLite |
@@ -244,6 +245,7 @@ flowchart TB
 | SC-11 | First sync | Dialog | Choose how to combine data when both this computer and the cloud have some |
 | SC-12 | Sync on exit | Dialog | Sync changes not yet sent before the app exits |
 | SC-13 | Export notes | Dialog | Choose which notes of the book to export (by category and favorite) |
+| SC-14 | Edit tags of selected books | Dialog | Add or remove tags on the selected books at once |
 
 ### 5.2 Screen transitions
 
@@ -266,6 +268,7 @@ stateDiagram-v2
     state "SC-11 First sync" as SC11
     state "SC-12 Sync on exit" as SC12
     state "SC-13 Export notes" as SC13
+    state "SC-14 Edit tags of selected books" as SC14
 
     SC01 --> SC02: Continue
     SC02 --> SC03: + button / select a book
@@ -277,6 +280,10 @@ stateDiagram-v2
     SC02 --> SC05: Search
     SC05 --> SC03: Select a result
     SC03 --> SC05: Back
+    SC02 --> SC14: Select books, then Edit tags
+    SC14 --> SC02: Apply / Cancel
+    SC05 --> SC14: Select results, then Edit tags
+    SC14 --> SC05: Apply / Cancel
     SC02 --> SC06: Menu "Manage tags"
     SC02 --> SC07: Menu "Settings"
     SC02 --> SC08: Menu "Export"
@@ -318,7 +325,21 @@ SC-12 appears when the window is closed from any screen (the diagram shows it fr
 | View switch | Title list ⇔ cover grid (saved on the device) |
 | Sort | Recently added / title / status (Not set → Finished) / status (Finished → Not set) (saved on the device). By status, books are grouped in the order Not set → Unread → Reading → Stopped → Finished (or the reverse). Reading and stopped books are ordered by progress (none entered counts as 0%) and finished books by their last finish date (books without one come last in that group); ties are ordered by title. Not set → Finished uses lower progress and older dates first; Finished → Not set uses higher progress and newer dates first |
 | Menu | Manage tags, Export, Import, Settings |
-| + button | Add a new book (SC-03) |
+| + button | Add a new book (SC-03). Hidden in selection mode |
+| Selection mode | Long-press or right-click a book, or Ctrl-click it (⌘-click on Mac), to select it and enter selection mode (in both the title list and the cover grid). The actions in selection mode are below |
+
+**Selection mode** (the same in the SC-05 search results)
+
+| Action | Behavior |
+|---|---|
+| Click a book | Toggles its selection (does not open the book). Leaves selection mode when no book is selected |
+| Ctrl-click (⌘-click), long-press, right-click | Toggles the selection |
+| Shift-click | Selects every book from the one last toggled to the one clicked |
+| Ctrl+A (⌘A) / Select all | Selects every book shown |
+| Esc / × / Back | Leaves selection mode (does not close the screen) |
+| Edit tags | Opens SC-14 for the selected books. Applying leaves selection mode |
+
+The app bar shows "{n} books selected", ×, Select all, and Edit tags. Selected books are shown with a background color and a mark on the left in the title list, and with a border and a mark on the top left of the cover in the cover grid. Books that disappear from the list (for example by sync) are removed from the selection.
 
 #### SC-03 View / add / edit book
 
@@ -385,7 +406,7 @@ Shows the fetched fields (title, author, translator, supervisor, publisher, edit
 | Favorites | Only favorite notes (with a category also selected, notes must meet both) |
 | Tags | Books that have **all** selected tags |
 | Finish date range | From–to (inclusive; either end may be omitted) |
-| Results | Grouped by book, listing matching notes with a text excerpt. Selecting one opens SC-03. Pressing a note's ☆ toggles its favorite on the spot and saves immediately |
+| Results | Grouped by book, listing matching notes with a text excerpt. Selecting one opens SC-03. Pressing a note's ☆ toggles its favorite on the spot and saves immediately. Selection mode works the same as on SC-02, so tags can be edited on several results at once (SC-14). The search data is reloaded after editing |
 
 #### SC-06 Tag manager
 
@@ -457,6 +478,21 @@ Shown when "Export notes" is pressed on SC-03 for a book that has notes ([8.11](
 | Count | Shows how many notes will be exported ("No notes selected" for 0) |
 | Export | Cannot be pressed while no note is selected. Opens the save dialog (default file name `{title}_Notes.txt`; the "Notes" part is in the display language) |
 | Cancel | Closes without exporting |
+
+#### SC-14 Edit tags of selected books
+
+Shown when Edit tags is pressed in selection mode on SC-02 or SC-05 ([8.12](#812-bulk-tag-editing)).
+
+| Item / action | Details |
+|---|---|
+| Title | "Edit tags of {n} books" |
+| Input field | Filters the tag list by the typed text (partial match, ignoring case and full-width/half-width differences). Enter sets the typed tag to be added to all selected books (an existing tag with the same name is used; otherwise it is added at the top of the list as a new tag) |
+| Add as a new tag | Shown only when no tag matches the typed text. Same as pressing Enter |
+| Tag list | Every tag, with how many of the selected books have it ("On {m} of {n} selected"). The checkbox is checked when all have it, empty when none has it, and shows a dash when only some have it |
+| Press a checkbox | Cycles through "add to all → remove from all → leave as is". A tag that all books have alternates between "remove" and "leave as is"; a tag that no book has alternates between "add" and "leave as is" |
+| Changes | Lists "Add “{tag}” to {n} books" and "Remove “{tag}” from {n} books", or "No changes" |
+| Apply | Cannot be pressed when nothing changes. Saves and closes |
+| Cancel | Closes without changing anything (the selection stays) |
 
 ### 5.4 Color themes
 
@@ -1088,7 +1124,7 @@ While signed in, the app syncs automatically at these times.
 | Trigger | When it syncs |
 |---|---|
 | Startup (with a saved sign-in) | After 3 seconds |
-| User changes (saving or deleting a book, toggling a favorite, renaming or deleting a tag, importing, etc.) | 30 seconds after the last change. Even if changes continue, it syncs 5 minutes after the first change |
+| User changes (saving or deleting a book, toggling a favorite, editing tags of selected books, renaming or deleting a tag, importing, etc.) | 30 seconds after the last change. Even if changes continue, it syncs 5 minutes after the first change |
 | Changes made during a sync | Once more, 2 seconds after that sync finishes |
 | Temporary failures ("Yes" in the table in [8.7](#87-sync)) | Retries after 1, 2, 5, 15, and 30 minutes (then every 30 minutes). A success resets the interval |
 | Failures that need the user ("No" in the same table) | No automatic retry |
@@ -1153,6 +1189,15 @@ flowchart TD
 
 - The exported notes are those of the saved book, in their order on the screen, limited to the checked categories and, with "Only ★ (favorite) notes", to favorites.
 - The file starts with the title, the author and translator (only if entered), and a separator line. Each note follows after a blank line in the same form as text export: a heading with ★, category, and page (e.g. `- ★ [Learnings] p.30`) and the indented text ([9.3](#93-export-files)).
+
+### 8.12 Bulk tag editing
+
+| Situation | Behavior |
+|---|---|
+| Apply | Sync may change tags while the dialog is open, so the additions and removals are applied to each book's tags as they are at the moment of applying. An added tag goes to the end of the book's tags and is not added to a book that already has it (including a tag that differs only in case or full-width/half-width). A removed tag is removed together with tags that differ only in those ways |
+| Saving | Only books whose tags actually change are saved, in one step, and their update time is updated (tags sync as part of the book). Books deleted in the meantime are skipped. Tags no longer on any book disappear |
+| Notice | Shows "Changed the tags of {n} books." with Undo for 8 seconds. If no book actually changes, only "No changes" is shown |
+| Undo | Restores the changed books to their previous tags. A book whose tags were changed again afterwards (by another action or by sync) keeps that change |
 
 ---
 

@@ -218,6 +218,97 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get selectionCancel => 'Cancelar selección';
+
+  @override
+  String selectionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count libros seleccionados',
+      one: '1 libro seleccionado',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get selectAll => 'Seleccionar todo';
+
+  @override
+  String get editTags => 'Editar etiquetas';
+
+  @override
+  String bulkTagsTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Editar etiquetas de $count libros',
+      one: 'Editar etiquetas de 1 libro',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get bulkTagsInputHint =>
+      'Filtra etiquetas o escribe una nueva y pulsa Intro';
+
+  @override
+  String bulkTagsCreate(String tag) {
+    return 'Añadir «$tag» como etiqueta nueva';
+  }
+
+  @override
+  String bulkTagsHolders(int count, int total) {
+    return 'En $count de $total seleccionados';
+  }
+
+  @override
+  String get bulkTagsNoTags =>
+      'Aún no hay etiquetas. Escribe una arriba y pulsa Intro para crearla.';
+
+  @override
+  String get bulkTagsNoChange => 'Sin cambios';
+
+  @override
+  String bulkTagsWillAdd(String tag, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Añadir «$tag» a $count libros',
+      one: 'Añadir «$tag» a 1 libro',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bulkTagsWillRemove(String tag, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Quitar «$tag» de $count libros',
+      one: 'Quitar «$tag» de 1 libro',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bulkTagsDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Se cambiaron las etiquetas de $count libros.',
+      one: 'Se cambiaron las etiquetas de 1 libro.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get undo => 'Deshacer';
+
+  @override
+  String get apply => 'Aplicar';
+
+  @override
   String get isbnLookup => 'Obtener datos a partir del ISBN';
 
   @override

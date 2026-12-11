@@ -498,6 +498,96 @@ abstract class AppLocalizations {
   /// **'“{title}” already has this ISBN. Save anyway?'**
   String duplicateIsbnBody(String title);
 
+  /// No description provided for @selectionCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel selection'**
+  String get selectionCancel;
+
+  /// No description provided for @selectionCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 book selected} other{{count} books selected}}'**
+  String selectionCount(int count);
+
+  /// No description provided for @selectAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Select all'**
+  String get selectAll;
+
+  /// No description provided for @editTags.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit tags'**
+  String get editTags;
+
+  /// No description provided for @bulkTagsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Edit tags of 1 book} other{Edit tags of {count} books}}'**
+  String bulkTagsTitle(int count);
+
+  /// No description provided for @bulkTagsInputHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter tags, or type a new tag and press Enter'**
+  String get bulkTagsInputHint;
+
+  /// No description provided for @bulkTagsCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Add “{tag}” as a new tag'**
+  String bulkTagsCreate(String tag);
+
+  /// No description provided for @bulkTagsHolders.
+  ///
+  /// In en, this message translates to:
+  /// **'On {count} of {total} selected'**
+  String bulkTagsHolders(int count, int total);
+
+  /// No description provided for @bulkTagsNoTags.
+  ///
+  /// In en, this message translates to:
+  /// **'No tags yet. Type one above and press Enter to create it.'**
+  String get bulkTagsNoTags;
+
+  /// No description provided for @bulkTagsNoChange.
+  ///
+  /// In en, this message translates to:
+  /// **'No changes'**
+  String get bulkTagsNoChange;
+
+  /// No description provided for @bulkTagsWillAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Add “{tag}” to 1 book} other{Add “{tag}” to {count} books}}'**
+  String bulkTagsWillAdd(String tag, int count);
+
+  /// No description provided for @bulkTagsWillRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Remove “{tag}” from 1 book} other{Remove “{tag}” from {count} books}}'**
+  String bulkTagsWillRemove(String tag, int count);
+
+  /// No description provided for @bulkTagsDone.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Changed the tags of 1 book.} other{Changed the tags of {count} books.}}'**
+  String bulkTagsDone(int count);
+
+  /// No description provided for @undo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get undo;
+
+  /// No description provided for @apply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get apply;
+
   /// No description provided for @isbnLookup.
   ///
   /// In en, this message translates to:

@@ -216,6 +216,90 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get selectionCancel => '取消选择';
+
+  @override
+  String selectionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已选择 $count 本',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get selectAll => '全选';
+
+  @override
+  String get editTags => '编辑标签';
+
+  @override
+  String bulkTagsTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '编辑 $count 本书的标签',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get bulkTagsInputHint => '筛选标签，或输入新标签后按 Enter';
+
+  @override
+  String bulkTagsCreate(String tag) {
+    return '将“$tag”作为新标签添加';
+  }
+
+  @override
+  String bulkTagsHolders(int count, int total) {
+    return '$total 本中有 $count 本';
+  }
+
+  @override
+  String get bulkTagsNoTags => '还没有标签。在上方输入后按 Enter 即可创建。';
+
+  @override
+  String get bulkTagsNoChange => '没有更改';
+
+  @override
+  String bulkTagsWillAdd(String tag, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '为 $count 本书添加“$tag”',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bulkTagsWillRemove(String tag, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '从 $count 本书移除“$tag”',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bulkTagsDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已更改 $count 本书的标签。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get undo => '撤销';
+
+  @override
+  String get apply => '应用';
+
+  @override
   String get isbnLookup => '通过 ISBN 获取书籍信息';
 
   @override

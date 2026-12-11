@@ -216,6 +216,90 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String get selectionCancel => '선택 취소';
+
+  @override
+  String selectionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count권 선택됨',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get selectAll => '모두 선택';
+
+  @override
+  String get editTags => '태그 편집';
+
+  @override
+  String bulkTagsTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count권의 태그 편집',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get bulkTagsInputHint => '태그를 검색하거나 새 태그를 입력하고 Enter를 누르세요';
+
+  @override
+  String bulkTagsCreate(String tag) {
+    return '‘$tag’ 태그를 새로 추가';
+  }
+
+  @override
+  String bulkTagsHolders(int count, int total) {
+    return '$total권 중 $count권에 있음';
+  }
+
+  @override
+  String get bulkTagsNoTags => '아직 태그가 없어요. 위 칸에 입력하고 Enter를 누르면 만들 수 있어요.';
+
+  @override
+  String get bulkTagsNoChange => '변경 사항 없음';
+
+  @override
+  String bulkTagsWillAdd(String tag, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count권에 ‘$tag’ 추가',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bulkTagsWillRemove(String tag, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count권에서 ‘$tag’ 제거',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bulkTagsDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count권의 태그를 변경했어요.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get undo => '실행 취소';
+
+  @override
+  String get apply => '적용';
+
+  @override
   String get isbnLookup => 'ISBN으로 책 정보 가져오기';
 
   @override

@@ -220,6 +220,97 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
+  String get selectionCancel => 'Auswahl aufheben';
+
+  @override
+  String selectionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Bücher ausgewählt',
+      one: '1 Buch ausgewählt',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get selectAll => 'Alle auswählen';
+
+  @override
+  String get editTags => 'Tags bearbeiten';
+
+  @override
+  String bulkTagsTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Tags von $count Büchern bearbeiten',
+      one: 'Tags von 1 Buch bearbeiten',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get bulkTagsInputHint =>
+      'Tags filtern oder neuen Tag eingeben und Enter drücken';
+
+  @override
+  String bulkTagsCreate(String tag) {
+    return '„$tag“ als neuen Tag hinzufügen';
+  }
+
+  @override
+  String bulkTagsHolders(int count, int total) {
+    return 'Bei $count von $total ausgewählten';
+  }
+
+  @override
+  String get bulkTagsNoTags =>
+      'Noch keine Tags. Oben eingeben und Enter drücken, um einen zu erstellen.';
+
+  @override
+  String get bulkTagsNoChange => 'Keine Änderungen';
+
+  @override
+  String bulkTagsWillAdd(String tag, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '„$tag“ zu $count Büchern hinzufügen',
+      one: '„$tag“ zu 1 Buch hinzufügen',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bulkTagsWillRemove(String tag, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '„$tag“ von $count Büchern entfernen',
+      one: '„$tag“ von 1 Buch entfernen',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bulkTagsDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Tags von $count Büchern geändert.',
+      one: 'Tags von 1 Buch geändert.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get undo => 'Rückgängig';
+
+  @override
+  String get apply => 'Anwenden';
+
+  @override
   String get isbnLookup => 'Daten per ISBN abrufen';
 
   @override

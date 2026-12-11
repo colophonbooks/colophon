@@ -82,6 +82,59 @@
       "title": {"type": "String"}
     }
   },
+  "selectionCancel": "Cancel selection",
+  "selectionCount": "{count, plural, =1{1 book selected} other{{count} books selected}}",
+  "@selectionCount": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "selectAll": "Select all",
+  "editTags": "Edit tags",
+  "bulkTagsTitle": "{count, plural, =1{Edit tags of 1 book} other{Edit tags of {count} books}}",
+  "@bulkTagsTitle": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "bulkTagsInputHint": "Filter tags, or type a new tag and press Enter",
+  "bulkTagsCreate": "Add “{tag}” as a new tag",
+  "@bulkTagsCreate": {
+    "placeholders": {
+      "tag": {"type": "String"}
+    }
+  },
+  "bulkTagsHolders": "On {count} of {total} selected",
+  "@bulkTagsHolders": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "bulkTagsNoTags": "No tags yet. Type one above and press Enter to create it.",
+  "bulkTagsNoChange": "No changes",
+  "bulkTagsWillAdd": "{count, plural, =1{Add “{tag}” to 1 book} other{Add “{tag}” to {count} books}}",
+  "@bulkTagsWillAdd": {
+    "placeholders": {
+      "tag": {"type": "String"},
+      "count": {"type": "int"}
+    }
+  },
+  "bulkTagsWillRemove": "{count, plural, =1{Remove “{tag}” from 1 book} other{Remove “{tag}” from {count} books}}",
+  "@bulkTagsWillRemove": {
+    "placeholders": {
+      "tag": {"type": "String"},
+      "count": {"type": "int"}
+    }
+  },
+  "bulkTagsDone": "{count, plural, =1{Changed the tags of 1 book.} other{Changed the tags of {count} books.}}",
+  "@bulkTagsDone": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "undo": "Undo",
+  "apply": "Apply",
   "isbnLookup": "Fetch details from ISBN",
   "isbnLookupInvalid": "Enter a valid ISBN to fetch book details.",
   "coverSection": "Cover",

@@ -28,6 +28,7 @@
 | 1.13 | 2026-12-08 | 対象のバージョンを 1.3.0 に更新 |
 | 1.14 | 2026-12-10 | ブクログの CSV を実際の書き出しファイルで確かめ、「確かめられていないこと」を「実際の書き出しで確かめたこと」に改めた（[5.18](#518-goodreadsブクログの-csv-の取り込み)）。`importRatingNote` の日本語を「{source}の評価」に改め、実際の書き出しと同じ形のテストを追加 |
 | 1.15 | 2026-12-11 | 書籍の保存で、同じ ISBN の書籍がほかにあれば確かめる `_confirmDuplicateIsbn` と `BookRepository.titlesWithSameIsbn` を追加（[5.2](#52-書籍の保存)）。関連するメッセージ・入力チェック・テストを更新 |
+| 1.16 | 2026-12-11 | タグの一括編集を追加（`BookSelection`・`SelectionScope`・`runBulkTagEdit`・`_BulkTagDialog`・`applyTagEdits`・`BookRepository.tagsOfBooks`／`replaceTags`。[5.19](#519-タグの一括編集)）。`showMessage` に操作ボタン（「元に戻す」）を付けられるようにした。関連するメッセージ・テストを追加 |
 
 ## 目次
 
@@ -103,6 +104,7 @@
 | `lib/services/isbn_lookup.dart` | `IsbnLookupService`、応答の解析、責任表示の振り分け |
 | `lib/services/cover_image.dart` | 書影の検証・縮小・形式変換・サムネイル作成 |
 | `lib/services/search.dart` | 検索条件・検索処理・文字の正規化・タグの同一判定キー |
+| `lib/services/bulk_tags.dart` | タグの一括編集の計算（`TagEdit`・`applyTagEdits`・`sameTags`） |
 | `lib/services/backup.dart` | エクスポート（テキスト・ZIP・SQLite・1冊分のノート）とインポート、書籍名からのファイル名（`fileNameStem`） |
 | `lib/services/markdown_export.dart` | Markdown のエクスポート（1冊1ファイル、ZIP） |
 | `lib/services/csv_import.dart` | Goodreads・ブクログの CSV の読み込み（`readCsvImport`・`parseCsv`・`CsvSource`） |
@@ -135,6 +137,7 @@
 | `lib/ui/sync_settings.dart` | SC-07 の同期欄、SC-10 Google ログイン、SC-11 初めての同期 |
 | `lib/ui/data_transfer.dart` | SC-08 エクスポート／SC-09 インポートの操作の流れ（Markdown のエクスポートと CSV の取り込みを含む） |
 | `lib/ui/note_export.dart` | SC-13 ノートの書き出し（`runNoteExport`・`_NoteExportDialog`） |
+| `lib/ui/book_selection.dart` | SC-02・SC-05 の選択モード（`BookSelection`・`selectionAppBar`・`SelectionScope`・`SelectionMark`）と SC-14 タグの一括編集（`runBulkTagEdit`・`_BulkTagDialog`） |
 | `tool/cp932/generate.py` | Python 標準の `cp932` コーデックから `lib/services/cp932_table.dart` を書き出す（リポジトリのルートで `python tool/cp932/generate.py`） |
 | `installer/` | 配布用パッケージの作成スクリプトと設定（Windows・macOS・Linux。[5.15](#515-すべてのデータの削除と配布用パッケージ)・[5.16.12](#51612-ビルド時の設定と開発用の本棚)） |
 
@@ -144,7 +147,7 @@
 flowchart LR
     subgraph ui["ui（画面）"]
         screens["各画面<br/>language_select / book_list /<br/>book_edit / search /<br/>tag_manager / settings"]
-        dialogs["isbn_lookup_dialog<br/>data_transfer<br/>note_export"]
+        dialogs["isbn_lookup_dialog<br/>data_transfer<br/>note_export<br/>book_selection"]
         syncui["sync_settings"]
         common["common"]
     end
@@ -158,6 +161,7 @@ flowchart LR
         lookup["isbn_lookup"]
         cover["cover_image"]
         search["search"]
+        bulktags["bulk_tags"]
         backup["backup"]
         markdown["markdown_export"]
         csv["csv_import"]
@@ -181,7 +185,7 @@ flowchart LR
     l10n["l10n<br/>AppLocalizations / labels"]
 
     screens --> common & settings & library & search & cover & isbn & lookup
-    dialogs --> backup & lookup & repo & markdown & csv
+    dialogs --> backup & lookup & repo & markdown & csv & bulktags & library
     screens --> repo & syncctl & syncui & engine & plan & clock
     syncui --> syncctl & auth & engine & plan
     library --> repo
@@ -196,6 +200,7 @@ flowchart LR
     repo --> appdb & isbn & search & clock
     repo -.-> snapshot
     lookup --> isbn
+    bulktags --> search
     screens --> l10n
     ui & state & services & data & sync --> models
     models -.-> clock
@@ -265,6 +270,8 @@ classDiagram
         +listTags() List~TagUsage~
         +renameTag(id, newName, at) bool
         +deleteTag(id, at)
+        +tagsOfBooks(ids) Map
+        +replaceTags(tagsByBook, at) int
         +existingUuids() Set~String~
         +existingIsbnKeys() Set~String~
         +titlesWithSameIsbn(isbn, excludeId) List~String~
@@ -441,7 +448,7 @@ classDiagram
 
 | メソッド | 処理 |
 |---|---|
-| `onChanged` | 利用者の操作でデータが変わったときに呼ぶコールバック（自動同期の予約に使う。`main` で `SyncController.notifyLocalChange` を設定）。`saveBook`・`setNoteFavorite`・`deleteBook`・`deleteAllBooks`・`renameTag`・`deleteTag` が呼ぶ。同期での書き込み（`applySync`）と `wipeAllData` では呼ばない |
+| `onChanged` | 利用者の操作でデータが変わったときに呼ぶコールバック（自動同期の予約に使う。`main` で `SyncController.notifyLocalChange` を設定）。`saveBook`・`setNoteFavorite`・`deleteBook`・`deleteAllBooks`・`renameTag`・`deleteTag`・`replaceTags` が呼ぶ。同期での書き込み（`applySync`）と `wipeAllData` では呼ばない |
 | `transaction(action)` | `BEGIN`〜`COMMIT`。例外時は `ROLLBACK` して再送出。すでにトランザクション中（`db.autocommit == false`）なら外側にまとめる |
 | `countBooks()` | 削除済みでない書籍の件数 |
 | `listSummaries({sort})` | 一覧用の書籍。読了回数はサブクエリで数える。並び順は `recent`=`created_at DESC, id DESC`、`title`=`title COLLATE NOCASE, id` |
@@ -455,6 +462,8 @@ classDiagram
 | `listTags()` | タグと付いている冊数 |
 | `renameTag(id, newName, {at})` | 同じ `name_key` の別タグがあれば false。そのタグが付いた書籍の `updated_at` を更新してから改名 |
 | `deleteTag(id, {at})` | そのタグが付いた書籍の `updated_at` を更新してから削除（`book_tags` は外部キーで連動削除） |
+| `tagsOfBooks(ids)` | 渡した書籍のうち削除済みでないものについて、書籍の id → タグ名の一覧（タグのない書籍は空の一覧）。存在しない id は含めない |
+| `replaceTags(tagsByBook, {at})` | 書籍ごとにタグを渡された内容に置き換える（タグの一括編集とその取り消し。[5.19](#519-タグの一括編集)）。1トランザクションで、書籍ごとに `updated_at` を `at` にし（削除済み・存在しない書籍は更新件数が0になるので飛ばす）、`book_tags` を消して付け直す。最後に使われなくなったタグを消し、`onChanged` を1回呼ぶ。置き換えた冊数を返す |
 | `existingUuids()` | 削除済みでない書籍の uuid の集合（インポートの重複判定用） |
 | `existingIsbnKeys()` | 削除済みでない書籍の ISBN 同一判定キーの集合 |
 | `titlesWithSameIsbn(isbn, {excludeId})` | `isbnMatchKey` が `isbn` と同じで削除済みでない書籍の書名（id の順）。`excludeId` の書籍は除く。正しい ISBN でなければ空。保存されている ISBN の表記はそろっていない（ハイフン付き・10桁など）ため、SQL では絞らずに読み、同一判定キーで比べる |
@@ -542,6 +551,14 @@ classDiagram
 | `tagKey(name)` | 前後の空白を除いて `normalizeForSearch`。タグの同一判定とDBの `name_key` に使う |
 | `searchBooks(books, query)` | 検索本体（[5.7](#57-検索)） |
 
+#### `bulk_tags.dart`
+
+| 要素 | 内容 |
+|---|---|
+| `TagEdit` | `keep`（元のまま）／`add`（すべてに付ける）／`remove`（すべてから外す） |
+| `applyTagEdits(before, edits)` | 書籍ごとの今のタグ（`Map<int, List<String>>`）に付け外しを当て、タグが変わる書籍だけについて新しいタグを返す。付けるタグは、同じ `tagKey` のタグがなければ末尾に足す。外すタグは、`tagKey` が同じタグをすべて外す |
+| `sameTags(a, b)` | 2つのタグの組が、並び順と表記ゆれ（`tagKey`）を問わず同じか |
+
 #### `app_clock.dart`・`google_auth.dart`
 
 | 要素 | 内容 |
@@ -619,17 +636,20 @@ flowchart TB
 | クラス | 種類 | 主な責務 |
 |---|---|---|
 | `LanguageSelectScreen` | Stateful | 端末の言語から初期候補を決め、選択のたびに `previewLanguage`、続けるで `setLanguage` |
-| `BookListScreen` | Stateless | 一覧／格子の切り替え、並び替え、メニュー。`openBookEditor` で SC-03 を開く |
+| `BookListScreen` | Stateful | 一覧／格子の切り替え、並び替え、メニュー。`openBookEditor` で SC-03 を開く。`BookSelection` を持ち、選択モードではアプリバーを `selectionAppBar` に替えて＋ボタンを隠す（[5.19](#519-タグの一括編集)） |
 | `BookEditScreen` | Stateful | 書籍1冊の表示・編集（下表）。登録済みはビューアモード、新規は編集モードで開く |
 | `BookViewer` | Stateless | ビューアモードの表示。保存済みの `Book` を受け取り、入力済みの項目だけを出す（[5.14](#514-ビューアモード)） |
 | `_NoteDraft` | 内部クラス | 編集中のノート1件（uuid・分類・お気に入り・ページと本文の入力欄）。`toNote(now)` で内容（お気に入りを含む）が変わったときだけ `updatedAt` を更新 |
 | `_NoteCard` | Stateless | ノート1件の入力欄と上下移動・削除ボタン。並べ替えても状態がずれないよう `ObjectKey(_NoteDraft)` を付ける |
 | `_TagEditor` | Stateful | タグ入力。`Autocomplete` に親の入力欄とフォーカスを渡す |
 | `showIsbnLookupDialog` | 関数＋Stateful | 反映する項目（`LookupField`）と値の Map を返す |
-| `SearchScreen` | Stateful | 検索対象の全書籍（画像なし）を保持し、条件の変更で `searchBooks` を実行 |
+| `SearchScreen` | Stateful | 検索対象の全書籍（画像なし）を保持し、条件の変更で `searchBooks` を実行。選択モードは書籍一覧と同じで、タグの一括編集とその取り消しの後に検索の対象を読み直す |
 | `TagManagerScreen` | Stateful | `listTags` を表示し、改名・削除後に一覧と書籍一覧を再読み込み |
 | `SettingsScreen` | Stateless | 設定の変更。配色テーマは `_ThemeSwatch`（いまの明るさでの主色とステータスの色の見本）を並べて選ぶ。バージョンは `PackageInfo` から取得 |
 | `runExport` / `runImport` | 関数 | エクスポート・インポートの操作の流れ（[5.8](#58-エクスポート)・[5.9](#59-インポート)・[5.18](#518-goodreadsブクログの-csv-の取り込み)） |
+| `BookSelection` | ChangeNotifier | 選んだ書籍の id と、範囲選択の起点。`handleTap` で、クリックと修飾キーから選択の切り替え・範囲選択・書籍を開くかを決める |
+| `selectionAppBar` / `SelectionScope` / `SelectionMark` | 関数／Stateful／Stateless | 選択モードのアプリバー、キー操作（Esc・Ctrl／⌘＋A）と戻る操作、選んだかどうかの印 |
+| `runBulkTagEdit` / `_BulkTagDialog` | 関数＋Stateful | SC-14。付け外しを選んでもらい、保存して「元に戻す」付きのメッセージを出す |
 | `runNoteExport` / `_NoteExportDialog` | 関数＋Stateful | SC-13。1冊分のノートを選んでテキストに保存する（[5.17](#517-ノートの書き出し)） |
 | `deleteAllDataFlow` / `_deleteEverywhere` | 関数 | 「すべてのデータを削除」の二段階確認と実行（[5.15](#515-すべてのデータの削除と配布用パッケージ)）。ログイン中は削除する範囲（`_DeleteScope`）を選び、「すべてのパソコン」なら2回同期する |
 | `SyncSettingsSection` | Stateless | SC-07 の同期欄。`SyncController` の状態で表示を切り替える（[5.16.13](#51613-画面との連携)） |
@@ -637,7 +657,7 @@ flowchart TB
 | `syncNowFlow` / `_FirstSyncDialog` | 関数＋Stateful | 今すぐ同期。`SyncNeedsFirstChoice` が返ったら SC-11 で方法を選んでもらい、`firstSync` を付けて同期し直す |
 | `_SyncBeforeExit` / `_ExitSyncDialog` | Stateful／Stateless | SC-12。`AppLifecycleListener.onExitRequested` で、未送信の変更があれば同期してから終了する（`app.dart`） |
 | `_SyncFormatNotice` | Stateful | 同期データの形式が新しくなったことを知らせ、同期しているほかのパソコンの更新を促す（`app.dart`。[5.16](#516-google-ドライブ同期) の末尾） |
-| `confirmDialog` / `showMessage` / `runWithProgress` | 関数 | 確認ダイアログ、下部のメッセージ、処理中ダイアログを出しながらの非同期処理 |
+| `confirmDialog` / `showMessage` / `runWithProgress` | 関数 | 確認ダイアログ、下部のメッセージ（`actionLabel`・`onAction` で操作ボタンを付けられる）、処理中ダイアログを出しながらの非同期処理 |
 | `FavoriteButton` | Stateless | ノートのお気に入りボタン（☆／★）。編集画面のノート欄と検索結果のノートで使う |
 | `CoverThumbnail` / `StatusBadge` / `ContentWidth` | Stateless | 書影（なければ仮表紙）、ステータス表示（`StatusColors` の色＋`statusIcon` のアイコン＋文字）、広い画面での最大幅 |
 
@@ -1895,6 +1915,38 @@ sequenceDiagram
 
 **CP932 の表**: `tool/cp932/generate.py` は、2バイト文字のすべての符号（先頭バイト 0x81〜0x9F・0xE0〜0xFC、2バイト目 0x40〜0xFC）を Python の `cp932` コーデックで読み、`cp932DoubleByteTable`（先頭バイトごとに189文字。割り当てのない符号は U+FFFD）として `lib/services/cp932_table.dart` に書く。表を作り直すときだけ実行する（生成したファイルもコミットしてある）。
 
+### 5.19 タグの一括編集
+
+**選択モード**（`BookSelection`。SC-02 と SC-05 で、画面ごとに1つ持つ）
+
+| 操作 | 処理 |
+|---|---|
+| クリック（`handleTap(id, order)`） | Shift を押していて起点が表示中なら `selectRange`（起点から押した書籍までを足す。起点は変えない）。選択モード中か、Ctrl・⌘・Shift を押していれば `toggle`（起点を押した書籍にする）。どれでもなければ false を返し、画面が書籍を開く。修飾キーは `HardwareKeyboard.instance` で調べる |
+| 長押し・右クリック | `startOrToggle`（`toggle` と同じ）。書籍名の一覧の `ListTile` は右クリックを受けないため、外側の `GestureDetector.onSecondaryTap` で受ける |
+| Ctrl／⌘＋A・Esc | `SelectionScope` の `CallbackShortcuts`（選択モードの間だけ）。選択モードに入ったとき、フォーカスがこの中になければ自分の `FocusNode` に移す（検索画面では入力欄がアプリバーごと消え、フォーカスの行き場がなくなるため） |
+| 戻る | `PopScope(canPop: !active)`。選択モード中は画面を閉じずに `clear` |
+| 一覧の変化 | 表示中の id（`order`）にない書籍は、描画後に `retain` で外す（build 中は通知できないため）。冊数の表示と編集の対象は `selectedIn(order)`（表示の順） |
+
+**適用の流れ**（`runBulkTagEdit(context, bookIds, {onChanged})`）
+
+```mermaid
+flowchart TB
+    start([タグを編集]) --> before[tagsOfBooks で今のタグを読む]
+    before --> dialog[SC-14 _BulkTagDialog<br/>タグごとの TagEdit を選ぶ]
+    dialog -- キャンセル --> stop([終了。選択は続く])
+    dialog -- 適用 --> current[tagsOfBooks で読み直す<br/>開いている間の同期を反映]
+    current --> apply[applyTagEdits]
+    apply --> changed{タグが変わる<br/>書籍があるか}
+    changed -- いいえ --> nochange([「変更はありません」])
+    changed -- はい --> save[replaceTags<br/>LibraryController.reload・onChanged]
+    save --> msg([「n冊のタグを変更しました。」と「元に戻す」<br/>画面は選択モードを終える])
+```
+
+- ダイアログは、選んだ書籍のタグから `tagKey` ごとの冊数（`_holders`）を数え、チェック欄の値（すべて＝true、なし＝false、一部＝null）と、押したときの切り替えの順（`_cycle`）を決める。返すのは実際に変わる付け外しだけ（付けるタグは付いていない書籍があるもの、外すタグは付いている書籍があるもの）。
+- 入力欄の Enter（`_addInput`）は、同じ `tagKey` のタグがあればそれを `add` にし（すでに全冊に付いていれば元のまま）、なければ新しいタグとして一覧の先頭に足して `add` にする。
+- 「元に戻す」は、変えた書籍の変更前のタグ（`previous`）を、いまのタグが適用直後（`after`）と `sameTags` で同じ書籍に限って `replaceTags` で戻す（その後ほかの操作や同期で変わった書籍は戻さない）。
+- メッセージは `showMessage(actionLabel:, onAction:)` で出す。操作ボタンがあると SnackBar は既定で自動では閉じない（`persist`）ため、`persist: false` にして8秒で閉じる。
+
 ---
 
 ## 6. 入力チェック
@@ -1932,6 +1984,9 @@ sequenceDiagram
 | `exportNotesSaveFirstTitle` / `exportNotesSaveFirstBody` / `exportNotesSaveAndExport` | 確認 | 保存してから書き出しますか？／保存していない変更があります。書き出すのは保存した内容です。／保存して書き出す | 未保存の変更があるときの「ノートを書き出す」 |
 | `exportNotesCount` | 情報 | 書き出すノートが選ばれていません／{count}件のノートを書き出します | SC-13 |
 | `duplicateIsbnTitle` / `duplicateIsbnBody` | 確認 | 同じ ISBN の書籍があります／同じ ISBN の「{title}」がすでに登録されています。このまま保存しますか？ | SC-03 の保存で、同じ ISBN の書籍がほかにあるとき |
+| `selectionCount` | 情報 | {count}冊を選択中 | 選択モードのアプリバー |
+| `bulkTagsWillAdd` / `bulkTagsWillRemove` / `bulkTagsNoChange` | 情報 | 「{tag}」を{count}冊に付ける／「{tag}」を{count}冊から外す／変更はありません | SC-14 の変わる内容。変更はありませんは、適用の時点で変わる書籍がなかったときにも出す |
+| `bulkTagsDone` / `undo` | 情報 | {count}冊のタグを変更しました。／元に戻す | タグの一括編集の後 |
 | `genericError` | エラー | エラーが発生しました。 | 保存時の予期しないエラー |
 | `deleteBookConfirm` / `deleteNoteConfirm` / `deleteTagConfirm` / `importReplaceConfirm` / `unsavedBody` | 確認 | 「…」を削除しますか？ など | 取り消せない操作の前 |
 | `askAddReadDateBody` | 確認 | 今日（{date}）の日付で読了記録を追加しますか？ | ステータスを読了に変えたとき |
@@ -2081,4 +2136,6 @@ sequenceDiagram
 | `test/note_export_test.dart` | `exportNotesText`・`fileNameStem`、SC-03 からのノートの書き出し | 先頭の書籍名・著者・訳者と、1行ずつ空けた選んだノート、著者・訳者がなければその行を書かない、ファイル名の規則（使えない文字・末尾のピリオド・先頭のピリオド・Windows の予約名）、分類と★での絞り込みとファイル名「書籍名_ノート.txt」、分類をすべて外すと書き出せない、ノートのない書籍、未保存の変更を先に保存、保存の確認のキャンセル |
 | `test/markdown_export_test.dart` | `markdown_export.dart` | front matter と本文、書影のリンクの `(` `)` の符号化、読書中・中断以外では進捗を書かない、1冊1ファイルと `covers/` の書影、同じ名前（大文字小文字の違いだけも含む）への番号 |
 | `test/csv_import_test.dart` | `csv_import.dart`・`text_encoding.dart`、CSV の取り込みの画面 | CSV の解析（引用符・改行・`""`・CRLF・引用していない列の途中の `"`・改行のない最後の行）、BOM 付き・なしの UTF-8 と Shift_JIS（Windows の拡張文字）、Goodreads（各項目、棚からステータスとタグ、利用者が作った排他の棚、レビューの CRLF と文字参照、空のレビュー、評価のノートの言語、2回目の取り込みで二重にならない）、ブクログ（列名の行がない Shift_JIS を列の並びで、実際の書き出しと同じ形（すべて引用・17列・列の中の CRLF・カンマ区切りのタグ・「?」・電子書籍）、並びの違う列名の行と BOM 付き UTF-8、英語のサービス名）、どちらでもない CSV の拒否、インポートの画面で「追加する」だけを出す |
+| `test/bulk_tags_test.dart` | `bulk_tags.dart` | 付け外しの当て方（末尾に足す・変わらない書籍は返さない・元のまま）、大文字小文字・全角半角だけが違うタグの扱い、`sameTags` |
+| `test/bulk_tag_edit_test.dart` | 選択モード、SC-14 | 長押し・Ctrl／Shift＋クリック・Ctrl＋A・Esc・×・戻る、書影の一覧での右クリックと印、チェック欄の3つの状態と切り替えの順、絞り込みと新しいタグ、適用とキャンセル、「元に戻す」（その間にほかで変わった書籍は戻さない）、検索結果からの編集と読み直し |
 | `test/helpers.dart` / `test/sync_fakes.dart` | — | テスト用の DB とサンプル書籍の作成／同期のテスト用の偽物（ログイン・Drive など） |

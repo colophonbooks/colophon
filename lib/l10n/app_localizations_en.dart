@@ -217,6 +217,97 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get selectionCancel => 'Cancel selection';
+
+  @override
+  String selectionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count books selected',
+      one: '1 book selected',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get selectAll => 'Select all';
+
+  @override
+  String get editTags => 'Edit tags';
+
+  @override
+  String bulkTagsTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Edit tags of $count books',
+      one: 'Edit tags of 1 book',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get bulkTagsInputHint =>
+      'Filter tags, or type a new tag and press Enter';
+
+  @override
+  String bulkTagsCreate(String tag) {
+    return 'Add “$tag” as a new tag';
+  }
+
+  @override
+  String bulkTagsHolders(int count, int total) {
+    return 'On $count of $total selected';
+  }
+
+  @override
+  String get bulkTagsNoTags =>
+      'No tags yet. Type one above and press Enter to create it.';
+
+  @override
+  String get bulkTagsNoChange => 'No changes';
+
+  @override
+  String bulkTagsWillAdd(String tag, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Add “$tag” to $count books',
+      one: 'Add “$tag” to 1 book',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bulkTagsWillRemove(String tag, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Remove “$tag” from $count books',
+      one: 'Remove “$tag” from 1 book',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bulkTagsDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Changed the tags of $count books.',
+      one: 'Changed the tags of 1 book.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get undo => 'Undo';
+
+  @override
+  String get apply => 'Apply';
+
+  @override
   String get isbnLookup => 'Fetch details from ISBN';
 
   @override

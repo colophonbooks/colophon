@@ -28,6 +28,7 @@
 | 1.13 | 2026-12-08 | Updated the target version to 1.3.0 |
 | 1.14 | 2026-12-10 | Checked the Booklog CSV against a real export file and replaced "What is not confirmed for Booklog" with "What a real Booklog export showed" ([5.18](#518-goodreads-and-booklog-csv-import)). Changed the Japanese `importRatingNote` to "{source}の評価" and added a test in the real export's shape |
 | 1.15 | 2026-12-11 | Saving a book now asks for confirmation when another book has the same ISBN: added `_confirmDuplicateIsbn` and `BookRepository.titlesWithSameIsbn` ([5.2](#52-saving-a-book)). Updated the related messages, input validation, and tests |
+| 1.16 | 2026-12-11 | Added bulk tag editing (`BookSelection`, `SelectionScope`, `runBulkTagEdit`, `_BulkTagDialog`, `applyTagEdits`, `BookRepository.tagsOfBooks` / `replaceTags`; [5.19](#519-bulk-tag-editing)). `showMessage` can now show an action button (Undo). Added the related messages and tests |
 
 ## Contents
 
@@ -103,6 +104,7 @@
 | `lib/services/isbn_lookup.dart` | `IsbnLookupService`, response parsing, splitting the statement of responsibility |
 | `lib/services/cover_image.dart` | Cover validation, reduction, format conversion, thumbnails |
 | `lib/services/search.dart` | Search query, search process, text normalization, tag matching key |
+| `lib/services/bulk_tags.dart` | Calculation for bulk tag editing (`TagEdit`, `applyTagEdits`, `sameTags`) |
 | `lib/services/backup.dart` | Export (text, ZIP, SQLite, notes of one book) and import, file names from titles (`fileNameStem`) |
 | `lib/services/markdown_export.dart` | Markdown export (one file per book, ZIP) |
 | `lib/services/csv_import.dart` | Reading Goodreads and Booklog CSV files (`readCsvImport`, `parseCsv`, `CsvSource`) |
@@ -135,6 +137,7 @@
 | `lib/ui/sync_settings.dart` | The sync section of SC-07, SC-10 Google sign-in, SC-11 First sync |
 | `lib/ui/data_transfer.dart` | SC-08 Export / SC-09 Import flows (including Markdown export and CSV import) |
 | `lib/ui/note_export.dart` | SC-13 Export notes (`runNoteExport`, `_NoteExportDialog`) |
+| `lib/ui/book_selection.dart` | Selection mode on SC-02 and SC-05 (`BookSelection`, `selectionAppBar`, `SelectionScope`, `SelectionMark`) and SC-14 Edit tags of selected books (`runBulkTagEdit`, `_BulkTagDialog`) |
 | `tool/cp932/generate.py` | Writes `lib/services/cp932_table.dart` from Python's standard `cp932` codec (run from the repository root: `python tool/cp932/generate.py`) |
 | `installer/` | Scripts and settings for building distribution packages (Windows, macOS, Linux; [5.15](#515-deleting-all-data-and-distribution-packages), [5.16.12](#51612-build-time-configuration-and-development-libraries)) |
 
@@ -144,7 +147,7 @@
 flowchart LR
     subgraph ui["ui (screens)"]
         screens["Screens<br/>language_select / book_list /<br/>book_edit / search /<br/>tag_manager / settings"]
-        dialogs["isbn_lookup_dialog<br/>data_transfer<br/>note_export"]
+        dialogs["isbn_lookup_dialog<br/>data_transfer<br/>note_export<br/>book_selection"]
         syncui["sync_settings"]
         common["common"]
     end
@@ -158,6 +161,7 @@ flowchart LR
         lookup["isbn_lookup"]
         cover["cover_image"]
         search["search"]
+        bulktags["bulk_tags"]
         backup["backup"]
         markdown["markdown_export"]
         csv["csv_import"]
@@ -181,7 +185,7 @@ flowchart LR
     l10n["l10n<br/>AppLocalizations / labels"]
 
     screens --> common & settings & library & search & cover & isbn & lookup
-    dialogs --> backup & lookup & repo & markdown & csv
+    dialogs --> backup & lookup & repo & markdown & csv & bulktags & library
     screens --> repo & syncctl & syncui & engine & plan & clock
     syncui --> syncctl & auth & engine & plan
     library --> repo
@@ -196,6 +200,7 @@ flowchart LR
     repo --> appdb & isbn & search & clock
     repo -.-> snapshot
     lookup --> isbn
+    bulktags --> search
     screens --> l10n
     ui & state & services & data & sync --> models
     models -.-> clock
@@ -265,6 +270,8 @@ classDiagram
         +listTags() List~TagUsage~
         +renameTag(id, newName, at) bool
         +deleteTag(id, at)
+        +tagsOfBooks(ids) Map
+        +replaceTags(tagsByBook, at) int
         +existingUuids() Set~String~
         +existingIsbnKeys() Set~String~
         +titlesWithSameIsbn(isbn, excludeId) List~String~
@@ -441,7 +448,7 @@ classDiagram
 
 | Method | Behavior |
 |---|---|
-| `onChanged` | Callback invoked when user actions change data (used to schedule automatic sync; `main` sets it to `SyncController.notifyLocalChange`). Called by `saveBook`, `setNoteFavorite`, `deleteBook`, `deleteAllBooks`, `renameTag`, and `deleteTag`. Not called by sync writes (`applySync`) or `wipeAllData` |
+| `onChanged` | Callback invoked when user actions change data (used to schedule automatic sync; `main` sets it to `SyncController.notifyLocalChange`). Called by `saveBook`, `setNoteFavorite`, `deleteBook`, `deleteAllBooks`, `renameTag`, `deleteTag`, and `replaceTags`. Not called by sync writes (`applySync`) or `wipeAllData` |
 | `transaction(action)` | `BEGIN` … `COMMIT`; on an exception, `ROLLBACK` and rethrow. If a transaction is already open (`db.autocommit == false`), joins the outer one |
 | `countBooks()` | Number of books that are not deleted |
 | `listSummaries({sort})` | Books for the list. Read count via a subquery. Order: `recent` = `created_at DESC, id DESC`; `title` = `title COLLATE NOCASE, id` |
@@ -455,6 +462,8 @@ classDiagram
 | `listTags()` | Tags with the number of books that have them |
 | `renameTag(id, newName, {at})` | Returns false if another tag has the same `name_key`. Updates `updated_at` of books with the tag, then renames it |
 | `deleteTag(id, {at})` | Updates `updated_at` of books with the tag, then deletes it (`book_tags` rows cascade) |
+| `tagsOfBooks(ids)` | For the given books that are not deleted, book id → list of tag names (an empty list for a book without tags). Ids that do not exist are left out |
+| `replaceTags(tagsByBook, {at})` | Replaces each book's tags with the given ones (bulk tag editing and its undo; [5.19](#519-bulk-tag-editing)). In one transaction, sets each book's `updated_at` to `at` (deleted or missing books update no rows and are skipped), then deletes and re-adds its `book_tags`. Finally deletes unused tags and calls `onChanged` once. Returns the number of books replaced |
 | `existingUuids()` | Set of uuids of books that are not deleted (for import duplicate checks) |
 | `existingIsbnKeys()` | Set of ISBN matching keys of books that are not deleted |
 | `titlesWithSameIsbn(isbn, {excludeId})` | Titles of books that are not deleted and whose `isbnMatchKey` equals that of `isbn` (in id order), excluding the book `excludeId`. Empty if `isbn` is not a valid ISBN. Stored ISBNs are not written uniformly (with hyphens, 10 digits, and so on), so the rows are read without filtering in SQL and compared by the matching key |
@@ -542,6 +551,14 @@ classDiagram
 | `tagKey(name)` | Trims, then `normalizeForSearch`. Used for tag sameness and the DB column `name_key` |
 | `searchBooks(books, query)` | The search itself ([5.7](#57-search)) |
 
+#### `bulk_tags.dart`
+
+| Element | Details |
+|---|---|
+| `TagEdit` | `keep` (leave as is) / `add` (add to all) / `remove` (remove from all) |
+| `applyTagEdits(before, edits)` | Applies the edits to each book's current tags (`Map<int, List<String>>`) and returns the new tags of only the books that change. An added tag goes to the end unless a tag with the same `tagKey` is there; a removed tag removes every tag with the same `tagKey` |
+| `sameTags(a, b)` | Whether two sets of tags are the same, ignoring order and variations (`tagKey`) |
+
 #### `app_clock.dart`, `google_auth.dart`
 
 | Element | Details |
@@ -619,17 +636,20 @@ flowchart TB
 | Class | Kind | Main responsibility |
 |---|---|---|
 | `LanguageSelectScreen` | Stateful | Picks the initial choice from the device language, calls `previewLanguage` on each selection and `setLanguage` on Continue |
-| `BookListScreen` | Stateless | List / grid switch, sorting, menu. Opens SC-03 via `openBookEditor` |
+| `BookListScreen` | Stateful | List / grid switch, sorting, menu. Opens SC-03 via `openBookEditor`. Holds a `BookSelection`; in selection mode it replaces the app bar with `selectionAppBar` and hides the + button ([5.19](#519-bulk-tag-editing)) |
 | `BookEditScreen` | Stateful | Views or edits one book (see the table below). Registered books open in viewer mode, new books in edit mode |
 | `BookViewer` | Stateless | Viewer mode display. Takes the saved `Book` and shows only filled-in fields ([5.14](#514-viewer-mode)) |
 | `_NoteDraft` | Internal class | One note being edited (uuid, category, favorite, page and text fields). `toNote(now)` updates `updatedAt` only when the content (including favorite) changed |
 | `_NoteCard` | Stateless | Fields and move/delete buttons for one note. Keyed with `ObjectKey(_NoteDraft)` so state stays with the note when reordered |
 | `_TagEditor` | Stateful | Tag input. Passes the parent's text field and focus node to `Autocomplete` |
 | `showIsbnLookupDialog` | Function + Stateful | Returns a map of the fields to apply (`LookupField`) and their values |
-| `SearchScreen` | Stateful | Holds all books (without images) and runs `searchBooks` when conditions change |
+| `SearchScreen` | Stateful | Holds all books (without images) and runs `searchBooks` when conditions change. Selection mode works as on the library screen; the search data is reloaded after bulk tag editing and its undo |
 | `TagManagerScreen` | Stateful | Shows `listTags`; reloads it and the book list after renaming or deleting |
 | `SettingsScreen` | Stateless | Changes settings. Color themes are chosen from `_ThemeSwatch` previews (primary color and status colors at the current brightness). The version comes from `PackageInfo` |
 | `runExport` / `runImport` | Functions | Export and import flows ([5.8](#58-export), [5.9](#59-import), [5.18](#518-goodreads-and-booklog-csv-import)) |
+| `BookSelection` | ChangeNotifier | Ids of the selected books and the anchor for range selection. `handleTap` decides from the click and modifier keys whether to toggle, select a range, or open the book |
+| `selectionAppBar` / `SelectionScope` / `SelectionMark` | Function / Stateful / Stateless | The selection-mode app bar, keys (Esc, Ctrl/⌘+A) and Back, and the selected/unselected mark |
+| `runBulkTagEdit` / `_BulkTagDialog` | Function + Stateful | SC-14. Lets the user choose additions and removals, saves them, and shows a message with Undo |
 | `runNoteExport` / `_NoteExportDialog` | Function + Stateful | SC-13. Chooses the notes of one book and saves them as text ([5.17](#517-exporting-the-notes-of-a-book)) |
 | `deleteAllDataFlow` / `_deleteEverywhere` | Functions | Two-step confirmation and execution of "Delete all data" ([5.15](#515-deleting-all-data-and-distribution-packages)). While signed in, the scope (`_DeleteScope`) is chosen; "every computer" syncs twice |
 | `SyncSettingsSection` | Stateless | The sync section of SC-07. Switches its display by the `SyncController` state ([5.16.13](#51613-interaction-with-screens)) |
@@ -637,7 +657,7 @@ flowchart TB
 | `syncNowFlow` / `_FirstSyncDialog` | Function + Stateful | Sync now. When `SyncNeedsFirstChoice` is returned, asks for the method in SC-11 and syncs again with `firstSync` |
 | `_SyncBeforeExit` / `_ExitSyncDialog` | Stateful / Stateless | SC-12. On `AppLifecycleListener.onExitRequested`, syncs unsent changes before exiting (`app.dart`) |
 | `_SyncFormatNotice` | Stateful | Announces the new sync data format and asks the user to update their other synced computers (`app.dart`; end of [5.16](#516-google-drive-sync)) |
-| `confirmDialog` / `showMessage` / `runWithProgress` | Functions | Confirmation dialog, snack bar message, async work with a progress dialog |
+| `confirmDialog` / `showMessage` / `runWithProgress` | Functions | Confirmation dialog, snack bar message (`actionLabel` and `onAction` add an action button), async work with a progress dialog |
 | `FavoriteButton` | Stateless | A note's favorite button (☆ / ★). Used in note fields on the edit screen and in search results |
 | `CoverThumbnail` / `StatusBadge` / `ContentWidth` | Stateless | Cover (or placeholder), status badge (`StatusColors` colors + `statusIcon` icon + text), max content width on wide screens |
 
@@ -1892,6 +1912,38 @@ Column order assumed without a header row (`_booklogColumns`): `サービスID`,
 
 **CP932 table**: `tool/cp932/generate.py` decodes every double-byte code (lead bytes 0x81–0x9F and 0xE0–0xFC, trail bytes 0x40–0xFC) with Python's `cp932` codec and writes `cp932DoubleByteTable` (189 characters per lead byte; unassigned codes are U+FFFD) to `lib/services/cp932_table.dart`. Rerun it only if the table needs to be rebuilt; the generated file is committed.
 
+### 5.19 Bulk tag editing
+
+**Selection mode** (`BookSelection`; SC-02 and SC-05 each hold one)
+
+| Action | Processing |
+|---|---|
+| Click (`handleTap(id, order)`) | With Shift held and the anchor shown, `selectRange` (adds the books from the anchor to the clicked one; the anchor does not change). In selection mode, or with Ctrl, ⌘, or Shift held, `toggle` (the clicked book becomes the anchor). Otherwise returns false and the screen opens the book. Modifier keys are read from `HardwareKeyboard.instance` |
+| Long-press, right-click | `startOrToggle` (same as `toggle`). The title list's `ListTile` does not receive right-clicks, so an outer `GestureDetector.onSecondaryTap` handles them |
+| Ctrl/⌘+A, Esc | `CallbackShortcuts` in `SelectionScope` (only in selection mode). On entering selection mode, if focus is not inside it, its own `FocusNode` takes focus (on the search screen the input field disappears with the app bar, leaving focus nowhere) |
+| Back | `PopScope(canPop: !active)`. In selection mode it calls `clear` instead of closing the screen |
+| List changes | Books not among the shown ids (`order`) are removed with `retain` after the frame (listeners cannot be notified during build). The count and the books to edit come from `selectedIn(order)` (in display order) |
+
+**Applying** (`runBulkTagEdit(context, bookIds, {onChanged})`)
+
+```mermaid
+flowchart TB
+    start([Edit tags]) --> before[Read current tags<br/>with tagsOfBooks]
+    before --> dialog[SC-14 _BulkTagDialog<br/>choose a TagEdit per tag]
+    dialog -- Cancel --> stop([End. The selection stays])
+    dialog -- Apply --> current[Read again with tagsOfBooks<br/>to include sync while open]
+    current --> apply[applyTagEdits]
+    apply --> changed{Do any books'<br/>tags change?}
+    changed -- No --> nochange(["'No changes'"])
+    changed -- Yes --> save[replaceTags<br/>LibraryController.reload, onChanged]
+    save --> msg(["'Changed the tags of n books.' with Undo<br/>the screen leaves selection mode"])
+```
+
+- The dialog counts, per `tagKey`, how many selected books have each tag (`_holders`), which sets the checkbox value (all = true, none = false, some = null) and the cycle order when pressed (`_cycle`). It returns only the edits that change something (an added tag that some book lacks, a removed tag that some book has).
+- Enter in the input field (`_addInput`) sets an existing tag with the same `tagKey` to `add` (or leaves it as is if all books already have it); otherwise it adds a new tag at the top of the list and sets it to `add`.
+- Undo restores the previous tags (`previous`) with `replaceTags`, but only for books whose current tags are still the same as right after applying (`after`, compared with `sameTags`). Books changed again afterwards by another action or by sync are not restored.
+- The message uses `showMessage(actionLabel:, onAction:)`. With an action, a SnackBar does not close by itself by default (`persist`), so it sets `persist: false` and closes after 8 seconds.
+
 ---
 
 ## 6. Input validation
@@ -1929,6 +1981,9 @@ Main messages (keys from `lib/l10n/app_en.arb`; English text shown).
 | `exportNotesSaveFirstTitle` / `exportNotesSaveFirstBody` / `exportNotesSaveAndExport` | Confirmation | Save before exporting? / You have changes that have not been saved. Only saved content is exported. / Save and export | "Export notes" with unsaved changes |
 | `exportNotesCount` | Info | No notes selected / {count} notes will be exported | SC-13 |
 | `duplicateIsbnTitle` / `duplicateIsbnBody` | Confirmation | A book with this ISBN already exists / “{title}” already has this ISBN. Save anyway? | Saving on SC-03 when another book has the same ISBN |
+| `selectionCount` | Info | {count} books selected | The selection-mode app bar |
+| `bulkTagsWillAdd` / `bulkTagsWillRemove` / `bulkTagsNoChange` | Info | Add “{tag}” to {count} books / Remove “{tag}” from {count} books / No changes | Changes on SC-14. "No changes" is also shown when no book changes at the moment of applying |
+| `bulkTagsDone` / `undo` | Info | Changed the tags of {count} books. / Undo | After bulk tag editing |
 | `genericError` | Error | Something went wrong. | Unexpected error while saving |
 | `deleteBookConfirm` / `deleteNoteConfirm` / `deleteTagConfirm` / `importReplaceConfirm` / `unsavedBody` | Confirmation | Delete "…"? etc. | Before irreversible actions |
 | `askAddReadDateBody` | Confirmation | Add today ({date}) as a date you finished this book? | When the status changes to Finished |
@@ -2078,4 +2133,6 @@ Run with `flutter test` (271 tests as of 2026-10-15). Tests that use the databas
 | `test/note_export_test.dart` | `exportNotesText`, `fileNameStem`, notes export on SC-03 | Title, author, and translator at the top and chosen notes separated by blank lines, no author/translator lines when empty, file name rules (forbidden characters, trailing periods, leading period, Windows reserved names), filtering by category and ★ and the file name `title_Notes.txt`, no export with every category unchecked, a book without notes, saving unsaved changes first, cancelling the save confirmation |
 | `test/markdown_export_test.dart` | `markdown_export.dart` | Front matter and body, cover links with `(` and `)` encoded, no progress outside Reading and Stopped, one file per book with covers in `covers/` and numbering for same names (including names differing only in case) |
 | `test/csv_import_test.dart` | `csv_import.dart`, `text_encoding.dart`, CSV import screen | CSV parsing (quotes, line breaks, `""`, CRLF, a `"` inside an unquoted field, last line without a line break), UTF-8 with and without BOM and Shift_JIS (Windows extended characters), Goodreads (every mapped field, shelves to statuses and tags, user-made exclusive shelves, CRLF and character references in reviews, empty reviews, rating note language, no duplicates on a second import), Booklog (positional Shift_JIS without a header, the real export's shape (all quoted, 17 columns, CRLF inside fields, comma-separated tags, "?", e-books), header in another order with UTF-8 BOM, English service name), rejecting other CSVs, the import dialog offering only "Add" |
+| `test/bulk_tags_test.dart` | `bulk_tags.dart` | How edits are applied (added at the end, unchanged books left out, leave as is), tags that differ only in case or full-width/half-width, `sameTags` |
+| `test/bulk_tag_edit_test.dart` | Selection mode, SC-14 | Long-press, Ctrl/Shift-click, Ctrl+A, Esc, ×, Back; right-click and marks in the cover grid; the three checkbox states and cycle order; filtering and new tags; Apply and Cancel; Undo (books changed elsewhere in the meantime are not restored); editing from search results and reloading |
 | `test/helpers.dart` / `test/sync_fakes.dart` | — | Creating a test DB and sample books / fakes for sync tests (sign-in, Drive, etc.) |

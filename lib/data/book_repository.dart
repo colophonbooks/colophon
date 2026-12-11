@@ -394,6 +394,36 @@ class BookRepository {
         _changed();
       });
 
+  /// 書籍ごとのタグ（タグ名の順）。削除済みの書籍・存在しない書籍は含めない。
+  Map<int, List<String>> tagsOfBooks(Iterable<int> ids) {
+    final wanted = ids.toSet();
+    if (wanted.isEmpty) return {};
+    final alive = {
+      for (final r in db.select('SELECT id FROM books WHERE deleted_at IS NULL'))
+        if (wanted.contains(r['id'])) r['id'] as int,
+    };
+    final tags = _tagsByBook();
+    return {for (final id in alive) id: tags[id] ?? const []};
+  }
+
+  /// 書籍のタグを、渡された内容に置き換える（一括タグ編集と、その取り消し）。
+  /// タグは書籍の属性として同期するため、置き換えた書籍の更新日時を [at] にする。
+  /// 削除済み・存在しない書籍は飛ばす。置き換えた書籍の数を返す。
+  int replaceTags(Map<int, List<String>> tagsByBook, {DateTime? at}) => transaction(() {
+        final ts = _ts(at ?? AppClock.now());
+        var count = 0;
+        for (final MapEntry(key: id, value: tags) in tagsByBook.entries) {
+          db.execute('UPDATE books SET updated_at = ? WHERE id = ? AND deleted_at IS NULL', [ts, id]);
+          if (db.updatedRows == 0) continue;
+          db.execute('DELETE FROM book_tags WHERE book_id = ?', [id]);
+          _addTags(id, tags);
+          count++;
+        }
+        _deleteUnusedTags();
+        _changed();
+        return count;
+      });
+
   void _touchBooksWithTag(int tagId, DateTime? at) => db.execute('''
         UPDATE books SET updated_at = ?
         WHERE id IN (SELECT book_id FROM book_tags WHERE tag_id = ?)
