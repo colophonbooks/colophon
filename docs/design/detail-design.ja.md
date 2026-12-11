@@ -4,7 +4,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| 対象 | Colophon 1.3.0（DB スキーマ v5／エクスポート形式 v2／同期データ形式 v2） |
+| 対象 | Colophon 1.4.0（DB スキーマ v5／エクスポート形式 v2／同期データ形式 v2） |
 | 文書の位置づけ | [基本設計書](basic-design.ja.md) で定めた機能を、どのクラス・メソッド・SQL で実現しているかを記す |
 | 作成日 | 2026-10-14 |
 
@@ -30,6 +30,7 @@
 | 1.15 | 2026-12-11 | 書籍の保存で、同じ ISBN の書籍がほかにあれば確かめる `_confirmDuplicateIsbn` と `BookRepository.titlesWithSameIsbn` を追加（[5.2](#52-書籍の保存)）。関連するメッセージ・入力チェック・テストを更新 |
 | 1.16 | 2026-12-11 | タグの一括編集を追加（`BookSelection`・`SelectionScope`・`runBulkTagEdit`・`_BulkTagDialog`・`applyTagEdits`・`BookRepository.tagsOfBooks`／`replaceTags`。[5.19](#519-タグの一括編集)）。`showMessage` に操作ボタン（「元に戻す」）を付けられるようにした。関連するメッセージ・テストを追加 |
 | 1.17 | 2026-12-11 | 今日の一節を追加（`pickDailyPassage`・`DailyPassageCard`・`BookRepository.favoriteNotes`・`FavoriteNote`、`SettingsController.dailyPassage`／`dailyPassageHiddenOn`。[5.20](#520-今日の一節)）。検索結果でお気に入りを切り替えたら書籍一覧も読み直すようにした |
+| 1.18 | 2026-12-12 | 対象のバージョンを 1.4.0 に更新（1.3.0 は公開せず、その内容も 1.4.0 に含める） |
 
 ## 目次
 

@@ -991,7 +991,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get syncFormatNoticeBody =>
-      'Diese Version fügt den Lesestatus „Abgebrochen“ hinzu und verwendet ein neues Format für die Synchronisierungsdaten. Bitte aktualisieren Sie Colophon auch auf den anderen Computern, die Sie synchronisieren, auf 1.3.0 oder neuer. Bis dahin ist die Synchronisierung auf diesen Computern angehalten (es gehen keine Daten verloren).';
+      'Diese Version fügt den Lesestatus „Abgebrochen“ hinzu und verwendet ein neues Format für die Synchronisierungsdaten. Bitte aktualisieren Sie Colophon auch auf den anderen Computern, die Sie synchronisieren, auf 1.4.0 oder neuer. Bis dahin ist die Synchronisierung auf diesen Computern angehalten (es gehen keine Daten verloren).';
 
   @override
   String get syncErrorRemoteCorrupt =>

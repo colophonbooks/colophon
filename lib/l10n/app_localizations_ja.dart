@@ -948,7 +948,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get syncFormatNoticeBody =>
-      'このバージョンから、読書ステータスに「中断」が加わり、同期データの形式が新しくなりました。同期しているほかのパソコンも、Colophon 1.3.0 以降に更新してください。更新するまで、そのパソコンでは同期が止まります（データは消えません）。';
+      'このバージョンから、読書ステータスに「中断」が加わり、同期データの形式が新しくなりました。同期しているほかのパソコンも、Colophon 1.4.0 以降に更新してください。更新するまで、そのパソコンでは同期が止まります（データは消えません）。';
 
   @override
   String get syncErrorRemoteCorrupt => 'Google ドライブの同期データが壊れているため、同期を中止しました。';

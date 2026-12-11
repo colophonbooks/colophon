@@ -277,7 +277,7 @@
   "syncErrorAuth": "Colophon ya no tiene permiso para usar tu Google Drive. Cierra sesión y vuelve a iniciarla.",
   "syncErrorNewerFormat": "Estos datos se sincronizaron con una versión más reciente de Colophon. Actualiza la aplicación.",
   "syncFormatNoticeTitle": "Actualiza también tus otros ordenadores",
-  "syncFormatNoticeBody": "Esta versión añade el estado de lectura «Abandonado» y un nuevo formato de datos de sincronización. Actualiza Colophon a la versión 1.3.0 o posterior en los demás ordenadores que sincronizas. Hasta entonces, la sincronización se detiene en esos ordenadores (no se pierde ningún dato).",
+  "syncFormatNoticeBody": "Esta versión añade el estado de lectura «Abandonado» y un nuevo formato de datos de sincronización. Actualiza Colophon a la versión 1.4.0 o posterior en los demás ordenadores que sincronizas. Hasta entonces, la sincronización se detiene en esos ordenadores (no se pierde ningún dato).",
   "syncErrorRemoteCorrupt": "Los datos de sincronización de Google Drive están dañados, así que se detuvo la sincronización.",
   "syncErrorBusy": "Otro ordenador estaba sincronizando al mismo tiempo. Inténtalo de nuevo en un momento.",
   "syncErrorMissingCover": "Algunas portadas aún no han llegado. Inténtalo de nuevo en un momento.",

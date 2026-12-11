@@ -987,7 +987,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get syncFormatNoticeBody =>
-      'Esta versión añade el estado de lectura «Abandonado» y un nuevo formato de datos de sincronización. Actualiza Colophon a la versión 1.3.0 o posterior en los demás ordenadores que sincronizas. Hasta entonces, la sincronización se detiene en esos ordenadores (no se pierde ningún dato).';
+      'Esta versión añade el estado de lectura «Abandonado» y un nuevo formato de datos de sincronización. Actualiza Colophon a la versión 1.4.0 o posterior en los demás ordenadores que sincronizas. Hasta entonces, la sincronización se detiene en esos ordenadores (no se pierde ningún dato).';
 
   @override
   String get syncErrorRemoteCorrupt =>

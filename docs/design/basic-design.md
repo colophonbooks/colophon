@@ -4,7 +4,7 @@
 
 | Item | Details |
 |---|---|
-| Scope | Colophon 1.3.0 (DB schema v5 / export format v2 / sync data format v2) |
+| Scope | Colophon 1.4.0 (DB schema v5 / export format v2 / sync data format v2) |
 | Purpose of this document | Defines *what* the app does and *how it behaves*. Implementation-level classes, methods, and SQL are covered in the [Detailed Design](detail-design.md) |
 | Created | 2026-10-14 |
 
@@ -30,6 +30,7 @@
 | 1.15 | 2026-12-11 | Saving a book now asks for confirmation when another book has the same ISBN ([6.3](#63-book-fields)). Corrected the Booklog export steps to "Bookshelf settings" (本棚の設定) |
 | 1.16 | 2026-12-11 | Added bulk tag editing: select several books and add or remove tags on all of them at once (F-08, SC-02, SC-05, SC-14, [8.12](#812-bulk-tag-editing)) |
 | 1.17 | 2026-12-11 | Added "Passage of the day", which shows one favorite note each day above the library (F-17, SC-02, SC-07, [8.13](#813-passage-of-the-day)). Off by default |
+| 1.18 | 2026-12-12 | Updated the target version to 1.4.0 (1.3.0 was not released; its changes are part of 1.4.0) |
 
 ## Contents
 

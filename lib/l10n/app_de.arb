@@ -277,7 +277,7 @@
   "syncErrorAuth": "Colophon darf Ihr Google Drive nicht mehr verwenden. Melden Sie sich ab und erneut an.",
   "syncErrorNewerFormat": "Diese Daten wurden von einer neueren Version von Colophon synchronisiert. Bitte aktualisieren Sie die App.",
   "syncFormatNoticeTitle": "Aktualisieren Sie auch Ihre anderen Computer",
-  "syncFormatNoticeBody": "Diese Version fügt den Lesestatus „Abgebrochen“ hinzu und verwendet ein neues Format für die Synchronisierungsdaten. Bitte aktualisieren Sie Colophon auch auf den anderen Computern, die Sie synchronisieren, auf 1.3.0 oder neuer. Bis dahin ist die Synchronisierung auf diesen Computern angehalten (es gehen keine Daten verloren).",
+  "syncFormatNoticeBody": "Diese Version fügt den Lesestatus „Abgebrochen“ hinzu und verwendet ein neues Format für die Synchronisierungsdaten. Bitte aktualisieren Sie Colophon auch auf den anderen Computern, die Sie synchronisieren, auf 1.4.0 oder neuer. Bis dahin ist die Synchronisierung auf diesen Computern angehalten (es gehen keine Daten verloren).",
   "syncErrorRemoteCorrupt": "Die Synchronisierungsdaten in Google Drive sind beschädigt; die Synchronisierung wurde angehalten.",
   "syncErrorBusy": "Ein anderer Computer hat gleichzeitig synchronisiert. Versuchen Sie es gleich noch einmal.",
   "syncErrorMissingCover": "Einige Titelbilder sind noch nicht angekommen. Versuchen Sie es gleich noch einmal.",

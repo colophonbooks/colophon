@@ -1695,7 +1695,7 @@ abstract class AppLocalizations {
   /// No description provided for @syncFormatNoticeBody.
   ///
   /// In en, this message translates to:
-  /// **'This version adds the reading status “Stopped” and a new sync data format. Please update Colophon to 1.3.0 or later on the other computers you sync with. Until then, syncing stops on those computers (no data is lost).'**
+  /// **'This version adds the reading status “Stopped” and a new sync data format. Please update Colophon to 1.4.0 or later on the other computers you sync with. Until then, syncing stops on those computers (no data is lost).'**
   String get syncFormatNoticeBody;
 
   /// No description provided for @syncErrorRemoteCorrupt.

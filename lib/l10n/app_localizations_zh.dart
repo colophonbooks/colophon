@@ -940,7 +940,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get syncFormatNoticeBody =>
-      '此版本新增了阅读状态“弃读”，并更新了同步数据的格式。请将其他同步的电脑上的 Colophon 也更新到 1.3.0 或更高版本。在更新之前，那些电脑上的同步会停止（数据不会丢失）。';
+      '此版本新增了阅读状态“弃读”，并更新了同步数据的格式。请将其他同步的电脑上的 Colophon 也更新到 1.4.0 或更高版本。在更新之前，那些电脑上的同步会停止（数据不会丢失）。';
 
   @override
   String get syncErrorRemoteCorrupt => 'Google 云端硬盘中的同步数据已损坏，已停止同步。';

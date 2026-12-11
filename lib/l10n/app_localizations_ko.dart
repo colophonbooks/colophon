@@ -949,7 +949,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get syncFormatNoticeBody =>
-      '이 버전부터 읽기 상태에 ‘중단’이 추가되고 동기화 데이터 형식이 새로워졌습니다. 동기화하는 다른 컴퓨터의 Colophon도 1.3.0 이상으로 업데이트하세요. 업데이트하기 전까지 그 컴퓨터에서는 동기화가 중지됩니다(데이터는 삭제되지 않습니다).';
+      '이 버전부터 읽기 상태에 ‘중단’이 추가되고 동기화 데이터 형식이 새로워졌습니다. 동기화하는 다른 컴퓨터의 Colophon도 1.4.0 이상으로 업데이트하세요. 업데이트하기 전까지 그 컴퓨터에서는 동기화가 중지됩니다(데이터는 삭제되지 않습니다).';
 
   @override
   String get syncErrorRemoteCorrupt =>

@@ -4,7 +4,7 @@
 
 | Item | Details |
 |---|---|
-| Scope | Colophon 1.3.0 (DB schema v5 / export format v2 / sync data format v2) |
+| Scope | Colophon 1.4.0 (DB schema v5 / export format v2 / sync data format v2) |
 | Purpose of this document | Describes which classes, methods, and SQL implement the functions defined in the [Basic Design](basic-design.md) |
 | Created | 2026-10-14 |
 
@@ -30,6 +30,7 @@
 | 1.15 | 2026-12-11 | Saving a book now asks for confirmation when another book has the same ISBN: added `_confirmDuplicateIsbn` and `BookRepository.titlesWithSameIsbn` ([5.2](#52-saving-a-book)). Updated the related messages, input validation, and tests |
 | 1.16 | 2026-12-11 | Added bulk tag editing (`BookSelection`, `SelectionScope`, `runBulkTagEdit`, `_BulkTagDialog`, `applyTagEdits`, `BookRepository.tagsOfBooks` / `replaceTags`; [5.19](#519-bulk-tag-editing)). `showMessage` can now show an action button (Undo). Added the related messages and tests |
 | 1.17 | 2026-12-11 | Added the passage of the day (`pickDailyPassage`, `DailyPassageCard`, `BookRepository.favoriteNotes`, `FavoriteNote`, `SettingsController.dailyPassage` / `dailyPassageHiddenOn`; [5.20](#520-passage-of-the-day)). Toggling a favorite in the search results now also reloads the library |
+| 1.18 | 2026-12-12 | Updated the target version to 1.4.0 (1.3.0 was not released; its changes are part of 1.4.0) |
 
 ## Contents
 

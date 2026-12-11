@@ -980,7 +980,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get syncFormatNoticeBody =>
-      'This version adds the reading status “Stopped” and a new sync data format. Please update Colophon to 1.3.0 or later on the other computers you sync with. Until then, syncing stops on those computers (no data is lost).';
+      'This version adds the reading status “Stopped” and a new sync data format. Please update Colophon to 1.4.0 or later on the other computers you sync with. Until then, syncing stops on those computers (no data is lost).';
 
   @override
   String get syncErrorRemoteCorrupt =>
