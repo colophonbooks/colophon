@@ -300,6 +300,18 @@ class AppLocalizationsKo extends AppLocalizations {
   String get apply => '적용';
 
   @override
+  String get dailyPassageTitle => '오늘의 한 구절';
+
+  @override
+  String get dailyPassageNext => '다른 구절';
+
+  @override
+  String get dailyPassageOpenBook => '책 열기';
+
+  @override
+  String get dailyPassageHide => '오늘은 닫기';
+
+  @override
   String get isbnLookup => 'ISBN으로 책 정보 가져오기';
 
   @override
@@ -709,6 +721,12 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get settingsAutoResizeDesc =>
       '2000 px 또는 2 MB를 넘는 이미지는 추가할 때 긴 변 기준 2000 px로 줄여요.';
+
+  @override
+  String get settingsDailyPassage => '오늘의 한 구절 표시';
+
+  @override
+  String get settingsDailyPassageDesc => '즐겨찾기(★)한 노트 중 하나를 매일 책 목록 위에 보여 줘요.';
 
   @override
   String get settingsAppearance => '화면';

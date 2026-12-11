@@ -588,6 +588,30 @@ abstract class AppLocalizations {
   /// **'Apply'**
   String get apply;
 
+  /// No description provided for @dailyPassageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Passage of the day'**
+  String get dailyPassageTitle;
+
+  /// No description provided for @dailyPassageNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Another passage'**
+  String get dailyPassageNext;
+
+  /// No description provided for @dailyPassageOpenBook.
+  ///
+  /// In en, this message translates to:
+  /// **'Open book'**
+  String get dailyPassageOpenBook;
+
+  /// No description provided for @dailyPassageHide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide for today'**
+  String get dailyPassageHide;
+
   /// No description provided for @isbnLookup.
   ///
   /// In en, this message translates to:
@@ -1265,6 +1289,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Images over 2000 px or 2 MB are reduced to 2000 px on the long side when added.'**
   String get settingsAutoResizeDesc;
+
+  /// No description provided for @settingsDailyPassage.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the passage of the day'**
+  String get settingsDailyPassage;
+
+  /// No description provided for @settingsDailyPassageDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows one of your favorite (★) notes above the library each day.'**
+  String get settingsDailyPassageDesc;
 
   /// No description provided for @settingsAppearance.
   ///

@@ -29,6 +29,7 @@
 | 1.14 | 2026-12-10 | ブクログの CSV を実際の書き出しファイルで確かめ、「確かめられていないこと」を「実際の書き出しで確かめたこと」に改めた（[5.18](#518-goodreadsブクログの-csv-の取り込み)）。`importRatingNote` の日本語を「{source}の評価」に改め、実際の書き出しと同じ形のテストを追加 |
 | 1.15 | 2026-12-11 | 書籍の保存で、同じ ISBN の書籍がほかにあれば確かめる `_confirmDuplicateIsbn` と `BookRepository.titlesWithSameIsbn` を追加（[5.2](#52-書籍の保存)）。関連するメッセージ・入力チェック・テストを更新 |
 | 1.16 | 2026-12-11 | タグの一括編集を追加（`BookSelection`・`SelectionScope`・`runBulkTagEdit`・`_BulkTagDialog`・`applyTagEdits`・`BookRepository.tagsOfBooks`／`replaceTags`。[5.19](#519-タグの一括編集)）。`showMessage` に操作ボタン（「元に戻す」）を付けられるようにした。関連するメッセージ・テストを追加 |
+| 1.17 | 2026-12-11 | 今日の一節を追加（`pickDailyPassage`・`DailyPassageCard`・`BookRepository.favoriteNotes`・`FavoriteNote`、`SettingsController.dailyPassage`／`dailyPassageHiddenOn`。[5.20](#520-今日の一節)）。検索結果でお気に入りを切り替えたら書籍一覧も読み直すようにした |
 
 ## 目次
 
@@ -97,7 +98,7 @@
 |---|---|
 | `lib/main.dart` | 起動処理。DB を開き、失敗時は起動エラー画面を出す。同期の部品（`SyncController`・`SyncEngine` など）を組み立てる。開発用の `COLOPHON_DATA_DIR`（[5.16.12](#51612-ビルド時の設定と開発用の本棚)） |
 | `lib/app.dart` | `ColophonApp`。Provider の構成、テーマ、言語、最初の画面の決定。終了前の同期（`_SyncBeforeExit`。SC-12）、同期データ形式の更新の知らせ（`_SyncFormatNotice`） |
-| `lib/models/book.dart` | `ReadingStatus`、`NoteCategory`、`LocalDate`、`Note`、`Book`、`BookSummary`、`TagUsage` |
+| `lib/models/book.dart` | `ReadingStatus`、`NoteCategory`、`LocalDate`、`Note`、`Book`、`BookSummary`、`TagUsage`、`FavoriteNote` |
 | `lib/data/app_database.dart` | スキーマ定義、移行（`migrate`）、接続の初期設定 |
 | `lib/data/book_repository.dart` | `BookRepository`（書籍・ノート・読了日・タグの読み書き） |
 | `lib/services/isbn.dart` | ISBN の正規化・検証・同一判定キー |
@@ -105,6 +106,7 @@
 | `lib/services/cover_image.dart` | 書影の検証・縮小・形式変換・サムネイル作成 |
 | `lib/services/search.dart` | 検索条件・検索処理・文字の正規化・タグの同一判定キー |
 | `lib/services/bulk_tags.dart` | タグの一括編集の計算（`TagEdit`・`applyTagEdits`・`sameTags`） |
+| `lib/services/daily_passage.dart` | 今日の一節の選び方（`pickDailyPassage`）と今日の日付（`dailyPassageToday`） |
 | `lib/services/backup.dart` | エクスポート（テキスト・ZIP・SQLite・1冊分のノート）とインポート、書籍名からのファイル名（`fileNameStem`） |
 | `lib/services/markdown_export.dart` | Markdown のエクスポート（1冊1ファイル、ZIP） |
 | `lib/services/csv_import.dart` | Goodreads・ブクログの CSV の読み込み（`readCsvImport`・`parseCsv`・`CsvSource`） |
@@ -128,6 +130,7 @@
 | `lib/ui/app_theme.dart` | 配色テーマ（`buildTheme`）、ステータスの色（`StatusColors`）とアイコン（`statusIcon`） |
 | `lib/ui/language_select_screen.dart` | SC-01 言語選択 |
 | `lib/ui/book_list_screen.dart` | SC-02 書籍一覧 |
+| `lib/ui/daily_passage_card.dart` | SC-02 の今日の一節のカード（`DailyPassageCard`） |
 | `lib/ui/book_edit_screen.dart` | SC-03 書籍の表示・登録・編集（モードの切り替え、編集モード、「ノートを書き出す」ボタン） |
 | `lib/ui/book_viewer.dart` | SC-03 のビューアモード（`BookViewer`） |
 | `lib/ui/isbn_lookup_dialog.dart` | SC-04 ISBN 取得結果 |
@@ -146,7 +149,7 @@
 ```mermaid
 flowchart LR
     subgraph ui["ui（画面）"]
-        screens["各画面<br/>language_select / book_list /<br/>book_edit / search /<br/>tag_manager / settings"]
+        screens["各画面<br/>language_select / book_list /<br/>book_edit / search /<br/>tag_manager / settings /<br/>daily_passage_card"]
         dialogs["isbn_lookup_dialog<br/>data_transfer<br/>note_export<br/>book_selection"]
         syncui["sync_settings"]
         common["common"]
@@ -162,6 +165,7 @@ flowchart LR
         cover["cover_image"]
         search["search"]
         bulktags["bulk_tags"]
+        passage["daily_passage"]
         backup["backup"]
         markdown["markdown_export"]
         csv["csv_import"]
@@ -184,7 +188,7 @@ flowchart LR
     models["models<br/>book.dart"]
     l10n["l10n<br/>AppLocalizations / labels"]
 
-    screens --> common & settings & library & search & cover & isbn & lookup
+    screens --> common & settings & library & search & cover & isbn & lookup & passage
     dialogs --> backup & lookup & repo & markdown & csv & bulktags & library
     screens --> repo & syncctl & syncui & engine & plan & clock
     syncui --> syncctl & auth & engine & plan
@@ -236,6 +240,8 @@ classDiagram
         +ColorThemeId colorTheme
         +ThemeMode themeMode
         +bool exportTextWithCovers
+        +bool dailyPassage
+        +LocalDate? dailyPassageHiddenOn
         +previewLanguage(code)
         +setLanguage(code) Future
         +setAutoResize(value) Future
@@ -243,6 +249,8 @@ classDiagram
         +setSort(value) Future
         +setColorTheme(value) Future
         +setThemeMode(value) Future
+        +setDailyPassage(value) Future
+        +hideDailyPassage(day) Future
         +setExportTextWithCovers(value) Future
         +resetAll() Future
         +initialLanguageFor(deviceLocale)$ String
@@ -268,6 +276,7 @@ classDiagram
         +wipeAllData()
         +tagNames() List~String~
         +listTags() List~TagUsage~
+        +favoriteNotes() List~FavoriteNote~
         +renameTag(id, newName, at) bool
         +deleteTag(id, at)
         +tagsOfBooks(ids) Map
@@ -411,10 +420,17 @@ classDiagram
         +String name
         +int bookCount
     }
+    class FavoriteNote {
+        +int bookId
+        +String title
+        +String? author
+        +Note note
+    }
     Book "1" *-- "0..*" Note
     Book "1" *-- "0..*" LocalDate : readDates
     Book --> ReadingStatus
     Note --> NoteCategory
+    FavoriteNote --> Note
     BookSummary --> ReadingStatus
 ```
 
@@ -463,6 +479,7 @@ classDiagram
 | `renameTag(id, newName, {at})` | 同じ `name_key` の別タグがあれば false。そのタグが付いた書籍の `updated_at` を更新してから改名 |
 | `deleteTag(id, {at})` | そのタグが付いた書籍の `updated_at` を更新してから削除（`book_tags` は外部キーで連動削除） |
 | `tagsOfBooks(ids)` | 渡した書籍のうち削除済みでないものについて、書籍の id → タグ名の一覧（タグのない書籍は空の一覧）。存在しない id は含めない |
+| `favoriteNotes()` | 本文（前後の空白を除く）のあるお気に入りのノートと、その書籍の id・書名・著者（今日の一節の候補）。削除済みのノートと削除済みの書籍のノートは含めない。ノートの `uuid` の順（パソコン間で同じ順にするため） |
 | `replaceTags(tagsByBook, {at})` | 書籍ごとにタグを渡された内容に置き換える（タグの一括編集とその取り消し。[5.19](#519-タグの一括編集)）。1トランザクションで、書籍ごとに `updated_at` を `at` にし（削除済み・存在しない書籍は更新件数が0になるので飛ばす）、`book_tags` を消して付け直す。最後に使われなくなったタグを消し、`onChanged` を1回呼ぶ。置き換えた冊数を返す |
 | `existingUuids()` | 削除済みでない書籍の uuid の集合（インポートの重複判定用） |
 | `existingIsbnKeys()` | 削除済みでない書籍の ISBN 同一判定キーの集合 |
@@ -559,6 +576,13 @@ classDiagram
 | `applyTagEdits(before, edits)` | 書籍ごとの今のタグ（`Map<int, List<String>>`）に付け外しを当て、タグが変わる書籍だけについて新しいタグを返す。付けるタグは、同じ `tagKey` のタグがなければ末尾に足す。外すタグは、`tagKey` が同じタグをすべて外す |
 | `sameTags(a, b)` | 2つのタグの組が、並び順と表記ゆれ（`tagKey`）を問わず同じか |
 
+#### `daily_passage.dart`
+
+| 要素 | 内容 |
+|---|---|
+| `pickDailyPassage(candidates, date, {skip})` | 候補から `date` の一節を選ぶ。候補がなければ null（[5.20](#520-今日の一節)） |
+| `dailyPassageToday` | 今日の日付を返す関数（既定は `LocalDate.today`。テストで差し替える） |
+
 #### `app_clock.dart`・`google_auth.dart`
 
 | 要素 | 内容 |
@@ -605,7 +629,7 @@ classDiagram
 
 | クラス | 保持するもの | 変更通知のタイミング |
 |---|---|---|
-| `SettingsController` | 表示言語（確定値と選択中のプレビュー値）、配色テーマ（`ColorThemeId`）、明るさ（`ThemeMode`）、書影の自動縮小、一覧の表示形式、並び順、テキストのエクスポートに書影を含めるか | 各 setter の呼び出し時（保存より先に通知） |
+| `SettingsController` | 表示言語（確定値と選択中のプレビュー値）、配色テーマ（`ColorThemeId`）、明るさ（`ThemeMode`）、書影の自動縮小、一覧の表示形式、並び順、テキストのエクスポートに書影を含めるか、今日の一節を出すかと「今日は閉じる」を押した日 | 各 setter の呼び出し時（保存より先に通知） |
 | `LibraryController` | 書籍一覧（`List<BookSummary>`）と並び順 | `reload()` の完了時、`sort` の変更時 |
 | `SyncController` | ログイン状態（`SyncAuthState`）、アカウントのメールアドレス、同期中か、最終同期日時、最後の失敗の理由、初めての同期の選択待ちか、同期によるデータの版（`dataRevision`）、自動同期の予約 | 状態の変化時、同期の開始時と終了時（[5.16.8](#5168-自動同期)） |
 
@@ -637,13 +661,14 @@ flowchart TB
 |---|---|---|
 | `LanguageSelectScreen` | Stateful | 端末の言語から初期候補を決め、選択のたびに `previewLanguage`、続けるで `setLanguage` |
 | `BookListScreen` | Stateful | 一覧／格子の切り替え、並び替え、メニュー。`openBookEditor` で SC-03 を開く。`BookSelection` を持ち、選択モードではアプリバーを `selectionAppBar` に替えて＋ボタンを隠す（[5.19](#519-タグの一括編集)） |
+| `DailyPassageCard` | Stateful | SC-02 の今日の一節。`SettingsController` と `LibraryController` の変化で作り直し、そのたびに `favoriteNotes` を読んで `pickDailyPassage` で選ぶ。「ほかの一節」を押した回数（`_skip`）は日付が変わったら0に戻す。地は `surfaceContainerHigh`、左端に `primary` の幅4pxの帯（`Card` を `Clip.antiAlias` で切り抜き、中に `Border(left:)` の `DecoratedBox` を置く。角丸と左だけの枠線は `BoxDecoration` で同時に指定できないため） |
 | `BookEditScreen` | Stateful | 書籍1冊の表示・編集（下表）。登録済みはビューアモード、新規は編集モードで開く |
 | `BookViewer` | Stateless | ビューアモードの表示。保存済みの `Book` を受け取り、入力済みの項目だけを出す（[5.14](#514-ビューアモード)） |
 | `_NoteDraft` | 内部クラス | 編集中のノート1件（uuid・分類・お気に入り・ページと本文の入力欄）。`toNote(now)` で内容（お気に入りを含む）が変わったときだけ `updatedAt` を更新 |
 | `_NoteCard` | Stateless | ノート1件の入力欄と上下移動・削除ボタン。並べ替えても状態がずれないよう `ObjectKey(_NoteDraft)` を付ける |
 | `_TagEditor` | Stateful | タグ入力。`Autocomplete` に親の入力欄とフォーカスを渡す |
 | `showIsbnLookupDialog` | 関数＋Stateful | 反映する項目（`LookupField`）と値の Map を返す |
-| `SearchScreen` | Stateful | 検索対象の全書籍（画像なし）を保持し、条件の変更で `searchBooks` を実行。選択モードは書籍一覧と同じで、タグの一括編集とその取り消しの後に検索の対象を読み直す |
+| `SearchScreen` | Stateful | 検索対象の全書籍（画像なし）を保持し、条件の変更で `searchBooks` を実行。選択モードは書籍一覧と同じで、タグの一括編集とその取り消しの後に検索の対象を読み直す。検索結果でお気に入りを切り替えたら `LibraryController.reload` も呼ぶ（書籍一覧の今日の一節を合わせるため） |
 | `TagManagerScreen` | Stateful | `listTags` を表示し、改名・削除後に一覧と書籍一覧を再読み込み |
 | `SettingsScreen` | Stateless | 設定の変更。配色テーマは `_ThemeSwatch`（いまの明るさでの主色とステータスの色の見本）を並べて選ぶ。バージョンは `PackageInfo` から取得 |
 | `runExport` / `runImport` | 関数 | エクスポート・インポートの操作の流れ（[5.8](#58-エクスポート)・[5.9](#59-インポート)・[5.18](#518-goodreadsブクログの-csv-の取り込み)） |
@@ -1947,6 +1972,20 @@ flowchart TB
 - 「元に戻す」は、変えた書籍の変更前のタグ（`previous`）を、いまのタグが適用直後（`after`）と `sameTags` で同じ書籍に限って `replaceTags` で戻す（その後ほかの操作や同期で変わった書籍は戻さない）。
 - メッセージは `showMessage(actionLabel:, onAction:)` で出す。操作ボタンがあると SnackBar は既定で自動では閉じない（`persist`）ため、`persist: false` にして8秒で閉じる。
 
+### 5.20 今日の一節
+
+`pickDailyPassage(candidates, date, {skip})` は、次の手順で選ぶ（候補は `favoriteNotes` の `uuid` の順）。
+
+1. `day` = 2000-01-01 から `date` までの日数、`n` = 候補の数
+2. `position` = `day % n`（一巡の中で何日目か）、`round` = `(day - position) / n`（何巡目か）
+3. `round` を種にした Mulberry32 で、0〜n-1 の並びを Fisher–Yates で並べ替える
+4. 並べ替えた順の `(position + skip) % n` 番目の候補を返す
+
+- 1巡の中では `position` だけが進むので、同じ候補は出ない。巡ごとに種が変わるので並びも変わる。
+- 乱数は `dart:math` の `Random` を使わず、この中に Mulberry32 を書いている。`Random` は同じ種での並びが SDK の版をまたいで同じとは限らず、パソコン間・アプリの版の間で同じ一節にそろえられないため。テストで、決まった日付の結果を固定して確かめている。
+- 候補が増減すると `n` と並びが変わるため、その日の一節も替わることがある。
+- カードは、無効（`dailyPassage` が false）、`dailyPassageHiddenOn` が今日、候補が0件のいずれかなら何も出さない（`SizedBox.shrink`）。
+
 ---
 
 ## 6. 入力チェック
@@ -2044,6 +2083,8 @@ flowchart TB
 | `colorTheme` | String | `leather` | 配色テーマ（`leather`/`forest`/`ocean`/`rose`/`monochrome`/`universal`） |
 | `themeMode` | String | `system` | 明るさ（`system`/`light`/`dark`） |
 | `exportTextWithCovers` | bool | false | テキストのエクスポートに書影を含めるか（前回の選択） |
+| `dailyPassage` | bool | false | 書籍一覧の上に今日の一節を出すか |
+| `dailyPassageHiddenOn` | String | なし | 今日の一節を「今日は閉じる」で閉じた日（`yyyy-MM-dd`） |
 
 同期の記録（一度同期したか・最終同期日時・サーバー時刻との差）は設定には入れず、本棚と同じフォルダの `sync-state.json` に保存する（[5.16.11](#51611-端末に置くファイル)）。開発用の `COLOPHON_DATA_DIR` を渡したビルドでは、キーの接頭辞を `colophon-dev-{フォルダ名}.` にする（[5.16.12](#51612-ビルド時の設定と開発用の本棚)）。
 
@@ -2138,4 +2179,5 @@ flowchart TB
 | `test/csv_import_test.dart` | `csv_import.dart`・`text_encoding.dart`、CSV の取り込みの画面 | CSV の解析（引用符・改行・`""`・CRLF・引用していない列の途中の `"`・改行のない最後の行）、BOM 付き・なしの UTF-8 と Shift_JIS（Windows の拡張文字）、Goodreads（各項目、棚からステータスとタグ、利用者が作った排他の棚、レビューの CRLF と文字参照、空のレビュー、評価のノートの言語、2回目の取り込みで二重にならない）、ブクログ（列名の行がない Shift_JIS を列の並びで、実際の書き出しと同じ形（すべて引用・17列・列の中の CRLF・カンマ区切りのタグ・「?」・電子書籍）、並びの違う列名の行と BOM 付き UTF-8、英語のサービス名）、どちらでもない CSV の拒否、インポートの画面で「追加する」だけを出す |
 | `test/bulk_tags_test.dart` | `bulk_tags.dart` | 付け外しの当て方（末尾に足す・変わらない書籍は返さない・元のまま）、大文字小文字・全角半角だけが違うタグの扱い、`sameTags` |
 | `test/bulk_tag_edit_test.dart` | 選択モード、SC-14 | 長押し・Ctrl／Shift＋クリック・Ctrl＋A・Esc・×・戻る、書影の一覧での右クリックと印、チェック欄の3つの状態と切り替えの順、絞り込みと新しいタグ、適用とキャンセル、「元に戻す」（その間にほかで変わった書籍は戻さない）、検索結果からの編集と読み直し |
+| `test/daily_passage_test.dart` | `daily_passage.dart`、`DailyPassageCard` | 同じ日は同じ一節、一巡するまで重ならない、「ほかの一節」の進み方、決まった日付の結果（並べ方の固定）、初期状態では出さない、出典の表示と「本を開く」、お気に入りがなければ出さない、「今日は閉じる」（起動し直しても出さず、次の日に出す）、設定画面のスイッチ、検索結果でお気に入りを外したときの読み直し |
 | `test/helpers.dart` / `test/sync_fakes.dart` | — | テスト用の DB とサンプル書籍の作成／同期のテスト用の偽物（ログイン・Drive など） |

@@ -300,6 +300,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get apply => '应用';
 
   @override
+  String get dailyPassageTitle => '今日一句';
+
+  @override
+  String get dailyPassageNext => '换一句';
+
+  @override
+  String get dailyPassageOpenBook => '打开书籍';
+
+  @override
+  String get dailyPassageHide => '今天不再显示';
+
+  @override
   String get isbnLookup => '通过 ISBN 获取书籍信息';
 
   @override
@@ -706,6 +718,12 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get settingsAutoResizeDesc =>
       '添加时，超过 2000 px 或 2 MB 的图片会被缩小至长边 2000 px。';
+
+  @override
+  String get settingsDailyPassage => '显示今日一句';
+
+  @override
+  String get settingsDailyPassageDesc => '每天在书籍列表上方显示一条收藏（★）的笔记。';
 
   @override
   String get settingsAppearance => '外观';

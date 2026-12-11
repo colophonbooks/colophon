@@ -300,6 +300,18 @@ class AppLocalizationsJa extends AppLocalizations {
   String get apply => '適用';
 
   @override
+  String get dailyPassageTitle => '今日の一節';
+
+  @override
+  String get dailyPassageNext => 'ほかの一節';
+
+  @override
+  String get dailyPassageOpenBook => '本を開く';
+
+  @override
+  String get dailyPassageHide => '今日は閉じる';
+
+  @override
   String get isbnLookup => 'ISBNから書籍情報を取得';
 
   @override
@@ -709,6 +721,12 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get settingsAutoResizeDesc =>
       '登録時に、2000pxまたは2MBを超える画像を長辺2000pxに縮小します。';
+
+  @override
+  String get settingsDailyPassage => '今日の一節を表示する';
+
+  @override
+  String get settingsDailyPassageDesc => 'お気に入り（★）のノートから、毎日1件を書籍一覧の上に表示します。';
 
   @override
   String get settingsAppearance => '表示';

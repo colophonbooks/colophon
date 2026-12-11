@@ -119,6 +119,8 @@ class _SearchScreenState extends State<SearchScreen> {
   /// 検索結果のノートのお気に入りは、押した時点で保存する。
   void _toggleFavorite(Note note) {
     context.read<BookRepository>().setNoteFavorite(note.uuid, !note.favorite);
+    // 書籍一覧の今日の一節も、お気に入りの変化に合わせる
+    context.read<LibraryController>().reload();
     _loadIndex();
   }
 

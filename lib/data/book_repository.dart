@@ -394,6 +394,33 @@ class BookRepository {
         _changed();
       });
 
+  /// 本文のあるお気に入りのノート（今日の一節の候補）。ノートの uuid の順。
+  /// 削除済みのノートと、削除済みの書籍のノートは含めない。
+  List<FavoriteNote> favoriteNotes() => [
+        for (final r in db.select('''
+          SELECT n.uuid, n.category, n.page, n.body, n.created_at, n.updated_at,
+                 b.id AS book_id, b.title, b.author
+          FROM notes n JOIN books b ON b.id = n.book_id
+          WHERE n.favorite = 1 AND n.deleted_at IS NULL AND b.deleted_at IS NULL
+          ORDER BY n.uuid
+        '''))
+          if ((r['body'] as String).trim().isNotEmpty)
+            FavoriteNote(
+              bookId: r['book_id'] as int,
+              title: r['title'] as String,
+              author: r['author'] as String?,
+              note: Note(
+                uuid: r['uuid'] as String,
+                category: NoteCategory.fromCode(r['category'] as String?),
+                page: r['page'] as int?,
+                body: r['body'] as String,
+                favorite: true,
+                createdAt: DateTime.parse(r['created_at'] as String),
+                updatedAt: DateTime.parse(r['updated_at'] as String),
+              ),
+            ),
+      ];
+
   /// 書籍ごとのタグ（タグ名の順）。削除済みの書籍・存在しない書籍は含めない。
   Map<int, List<String>> tagsOfBooks(Iterable<int> ids) {
     final wanted = ids.toSet();

@@ -102,6 +102,12 @@ class SettingsScreen extends StatelessWidget {
                     ],
                   ),
                 ),
+                SwitchListTile(
+                  title: Text(l.settingsDailyPassage),
+                  subtitle: Text(l.settingsDailyPassageDesc),
+                  value: settings.dailyPassage,
+                  onChanged: settings.setDailyPassage,
+                ),
                 section(l.settingsCover),
                 SwitchListTile(
                   title: Text(l.settingsAutoResize),

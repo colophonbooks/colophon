@@ -29,6 +29,7 @@
 | 1.14 | 2026-12-10 | Revised the Booklog CSV format to match a real export file ([9.6](#96-goodreads-and-booklog-csv-files)). Added the constraint that characters outside Shift_JIS become "?". The Japanese rating note now reads 「ブクログの評価」 without a space |
 | 1.15 | 2026-12-11 | Saving a book now asks for confirmation when another book has the same ISBN ([6.3](#63-book-fields)). Corrected the Booklog export steps to "Bookshelf settings" (本棚の設定) |
 | 1.16 | 2026-12-11 | Added bulk tag editing: select several books and add or remove tags on all of them at once (F-08, SC-02, SC-05, SC-14, [8.12](#812-bulk-tag-editing)) |
+| 1.17 | 2026-12-11 | Added "Passage of the day", which shows one favorite note each day above the library (F-17, SC-02, SC-07, [8.13](#813-passage-of-the-day)). Off by default |
 
 ## Contents
 
@@ -105,6 +106,7 @@ To let book lovers manage their personal library and reading records in one plac
 | F-14 | Viewer mode | Shows a registered book read-only: only filled-in fields, no editing controls. Switchable with edit mode |
 | F-15 | Sync | Sign in with a Google account and keep books, notes, finish dates, tags, and covers the same on several computers through the app-specific area of Google Drive. Syncs automatically at startup, after changes, and before exit, and on demand with "Sync now". Nothing is synced unless the user signs in |
 | F-16 | Note export | Export the notes of one book as a text file from the book screen, choosing them by category and favorite (★) |
+| F-17 | Passage of the day | When turned on in Settings, shows one of the favorite (★) notes above the library each day (off by default) |
 
 ---
 
@@ -137,9 +139,10 @@ flowchart LR
         uc14([Sign in to / out of Google])
         uc15([Sync between computers])
         uc16([Export the notes of a book])
+        uc17([Read the passage of the day])
     end
 
-    user --- uc1 & uc2 & uc5 & uc6 & uc7 & uc8 & uc9 & uc10 & uc11 & uc12 & uc13 & uc14 & uc15 & uc16
+    user --- uc1 & uc2 & uc5 & uc6 & uc7 & uc8 & uc9 & uc10 & uc11 & uc12 & uc13 & uc14 & uc15 & uc16 & uc17
     uc2 -. includes .-> uc3
     uc2 -. includes .-> uc4
     uc14 -. includes .-> uc15
@@ -318,6 +321,7 @@ SC-12 appears when the window is closed from any screen (the diagram shows it fr
 
 | Item / action | Details |
 |---|---|
+| Passage of the day | When turned on in Settings and there are favorite notes with text, a card is shown above the list ([8.13](#813-passage-of-the-day)). Its contents and actions are below |
 | Title list | One row per book: thumbnail, title, author, tags, status |
 | Cover grid | Covers in a grid. Books without a cover show a placeholder with the title |
 | Status display | Shown as icon + text (not relying on color alone). Adds "%" (e.g. "Reading 40%") only when the status is Reading or Stopped and progress has been entered |
@@ -340,6 +344,17 @@ SC-12 appears when the window is closed from any screen (the diagram shows it fr
 | Edit tags | Opens SC-14 for the selected books. Applying leaves selection mode |
 
 The app bar shows "{n} books selected", ×, Select all, and Edit tags. Selected books are shown with a background color and a mark on the left in the title list, and with a border and a mark on the top left of the cover in the cover grid. Books that disappear from the list (for example by sync) are removed from the selection.
+
+**Passage of the day**
+
+| Item / action | Details |
+|---|---|
+| Look | The background is one step darker than the list, with a bar in the theme's main color on the left edge (like a bookmark ribbon), so that the card stands out from the list |
+| Text | The note text (up to 4 lines; longer text is cut off) |
+| Source | Title and author of the book, and the note category and page (if entered) |
+| Another passage | Shows another favorite (only when there are 2 or more). Within the day, it moves on to ones not shown yet |
+| Open book | Opens the note's book on SC-03 |
+| × (Hide for today) | The card is not shown for the rest of the day (even after restarting the app). It comes back the next day |
 
 #### SC-03 View / add / edit book
 
@@ -419,6 +434,7 @@ Lists tags with the number of books that have them. Tags can be renamed (not to 
 | Display language | One of 7 languages. Applied immediately |
 | Color theme | Choose one of 6 from previews. Applied immediately ([5.4](#54-color-themes)) |
 | Brightness | Match system (default) / light / dark |
+| Passage of the day | Whether to show the passage of the day above the library (off by default; [8.13](#813-passage-of-the-day)) |
 | Automatic cover reduction | On (default) / off |
 | Sync | Sign-in state, last sync time, and actions for sync with Google Drive (table below) |
 | Delete all data | Erases all books, notes, tags, finish dates, and settings, returning to the initial state that starts with language selection. Confirmed in two steps: (1) an explanation (with an "Export first" option) and (2) a final confirmation that cannot be pressed until "I understand that deleted data cannot be restored" is checked. While signed in, the final confirmation also asks what to delete (this computer only / Google Drive and every computer) ([8.10](#810-deleting-all-data-and-sync)) |
@@ -1198,6 +1214,17 @@ flowchart TD
 | Saving | Only books whose tags actually change are saved, in one step, and their update time is updated (tags sync as part of the book). Books deleted in the meantime are skipped. Tags no longer on any book disappear |
 | Notice | Shows "Changed the tags of {n} books." with Undo for 8 seconds. If no book actually changes, only "No changes" is shown |
 | Undo | Restores the changed books to their previous tags. A book whose tags were changed again afterwards (by another action or by sync) keeps that change |
+
+### 8.13 Passage of the day
+
+| Item | Details |
+|---|---|
+| Candidates | Notes marked as favorite that have text. Notes of deleted books and deleted notes are left out |
+| One per day | The candidates are put in an order decided by the date, moving one per day. The same day always shows the same passage. No passage repeats until all candidates have been shown, and the order is reshuffled for each round |
+| Another passage | Moves on within the day's order (restarting the app returns to the day's passage) |
+| Across computers | The order depends only on the date, so computers that sync the same favorites show the same passage on the same day |
+| When candidates change | Adding or removing favorites changes the order and may change the day's passage. The passage is chosen again after a favorite is toggled, a book is saved, or a sync |
+| Saved settings | On/off and the day "Hide for today" was pressed are saved per computer (not synced) |
 
 ---
 

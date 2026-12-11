@@ -9,6 +9,7 @@ import '../state/settings_controller.dart';
 import 'book_edit_screen.dart';
 import 'book_selection.dart';
 import 'common.dart';
+import 'daily_passage_card.dart';
 import 'data_transfer.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
@@ -121,16 +122,23 @@ class _BookListScreenState extends State<BookListScreen> {
         selection: _selection,
         order: order,
         child: ScreenBody(
-          child: books.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(32),
-                    child: Text(l.emptyLibrary, textAlign: TextAlign.center),
-                  ),
-                )
-              : settings.gridView
-                  ? _BookGrid(books: books, selection: _selection)
-                  : _BookList(books: books, selection: _selection),
+          child: Column(
+            children: [
+              DailyPassageCard(onOpenBook: (id) => openBookEditor(context, bookId: id)),
+              Expanded(
+                child: books.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(32),
+                          child: Text(l.emptyLibrary, textAlign: TextAlign.center),
+                        ),
+                      )
+                    : settings.gridView
+                        ? _BookGrid(books: books, selection: _selection)
+                        : _BookList(books: books, selection: _selection),
+              ),
+            ],
+          ),
         ),
       ),
       floatingActionButton: _selection.active

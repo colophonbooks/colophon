@@ -21,6 +21,7 @@ A book library app for book lovers. Keep track of the books you own, your readin
 | Reading status | Not set (default), Unread, Reading, Stopped (stopped partway), Finished. While reading or stopped, you can optionally record your progress (%) |
 | Finish dates | Record every time you finish a book. Books read twice or more show the count in the list |
 | Notes | Add as many as you like. Category (Impressions, Learnings, Memo, Excerpt, Other, or none) and page number are optional. Mark notes as favorites (★) to find them later |
+| Passage of the day | Shows one of your favorite (★) notes above the library each day (turn it on in Settings) |
 | Tags | Multiple tags per book. Add or remove tags on several selected books at once. Rename or delete tags in the tag manager |
 | Search | Search book details and note text. Filter by search fields, status, note category, tags, and finish date |
 | Export | Text (for reading, optionally with cover images in a ZIP), Markdown (one file per book with covers in a ZIP, for note apps such as Obsidian), JSON + images (ZIP), SQLite. The notes of one book can also be exported as text from the book screen, choosing categories and ★ |

@@ -311,6 +311,18 @@ class AppLocalizationsDe extends AppLocalizations {
   String get apply => 'Anwenden';
 
   @override
+  String get dailyPassageTitle => 'Zitat des Tages';
+
+  @override
+  String get dailyPassageNext => 'Anderes Zitat';
+
+  @override
+  String get dailyPassageOpenBook => 'Buch öffnen';
+
+  @override
+  String get dailyPassageHide => 'Für heute ausblenden';
+
+  @override
   String get isbnLookup => 'Daten per ISBN abrufen';
 
   @override
@@ -740,6 +752,13 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get settingsAutoResizeDesc =>
       'Bilder über 2000 px oder 2 MB werden beim Hinzufügen auf 2000 px an der längeren Seite verkleinert.';
+
+  @override
+  String get settingsDailyPassage => 'Zitat des Tages anzeigen';
+
+  @override
+  String get settingsDailyPassageDesc =>
+      'Zeigt jeden Tag eine Lieblingsnotiz (★) über der Bücherliste an.';
 
   @override
   String get settingsAppearance => 'Darstellung';

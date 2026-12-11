@@ -29,6 +29,7 @@
 | 1.14 | 2026-12-10 | Checked the Booklog CSV against a real export file and replaced "What is not confirmed for Booklog" with "What a real Booklog export showed" ([5.18](#518-goodreads-and-booklog-csv-import)). Changed the Japanese `importRatingNote` to "{source}の評価" and added a test in the real export's shape |
 | 1.15 | 2026-12-11 | Saving a book now asks for confirmation when another book has the same ISBN: added `_confirmDuplicateIsbn` and `BookRepository.titlesWithSameIsbn` ([5.2](#52-saving-a-book)). Updated the related messages, input validation, and tests |
 | 1.16 | 2026-12-11 | Added bulk tag editing (`BookSelection`, `SelectionScope`, `runBulkTagEdit`, `_BulkTagDialog`, `applyTagEdits`, `BookRepository.tagsOfBooks` / `replaceTags`; [5.19](#519-bulk-tag-editing)). `showMessage` can now show an action button (Undo). Added the related messages and tests |
+| 1.17 | 2026-12-11 | Added the passage of the day (`pickDailyPassage`, `DailyPassageCard`, `BookRepository.favoriteNotes`, `FavoriteNote`, `SettingsController.dailyPassage` / `dailyPassageHiddenOn`; [5.20](#520-passage-of-the-day)). Toggling a favorite in the search results now also reloads the library |
 
 ## Contents
 
@@ -97,7 +98,7 @@
 |---|---|
 | `lib/main.dart` | Startup. Opens the DB and shows a startup error screen on failure. Assembles the sync parts (`SyncController`, `SyncEngine`, etc.). The development option `COLOPHON_DATA_DIR` ([5.16.12](#51612-build-time-configuration-and-development-libraries)) |
 | `lib/app.dart` | `ColophonApp`: provider setup, theme, language, choice of the first screen. Sync before exit (`_SyncBeforeExit`, SC-12) and the sync data format notice (`_SyncFormatNotice`) |
-| `lib/models/book.dart` | `ReadingStatus`, `NoteCategory`, `LocalDate`, `Note`, `Book`, `BookSummary`, `TagUsage` |
+| `lib/models/book.dart` | `ReadingStatus`, `NoteCategory`, `LocalDate`, `Note`, `Book`, `BookSummary`, `TagUsage`, `FavoriteNote` |
 | `lib/data/app_database.dart` | Schema definition, migration (`migrate`), connection setup |
 | `lib/data/book_repository.dart` | `BookRepository` (reads and writes books, notes, finish dates, tags) |
 | `lib/services/isbn.dart` | ISBN normalization, validation, and matching key |
@@ -105,6 +106,7 @@
 | `lib/services/cover_image.dart` | Cover validation, reduction, format conversion, thumbnails |
 | `lib/services/search.dart` | Search query, search process, text normalization, tag matching key |
 | `lib/services/bulk_tags.dart` | Calculation for bulk tag editing (`TagEdit`, `applyTagEdits`, `sameTags`) |
+| `lib/services/daily_passage.dart` | How the passage of the day is chosen (`pickDailyPassage`) and today's date (`dailyPassageToday`) |
 | `lib/services/backup.dart` | Export (text, ZIP, SQLite, notes of one book) and import, file names from titles (`fileNameStem`) |
 | `lib/services/markdown_export.dart` | Markdown export (one file per book, ZIP) |
 | `lib/services/csv_import.dart` | Reading Goodreads and Booklog CSV files (`readCsvImport`, `parseCsv`, `CsvSource`) |
@@ -128,6 +130,7 @@
 | `lib/ui/app_theme.dart` | Color themes (`buildTheme`), status colors (`StatusColors`), and status icons (`statusIcon`) |
 | `lib/ui/language_select_screen.dart` | SC-01 Language selection |
 | `lib/ui/book_list_screen.dart` | SC-02 Library |
+| `lib/ui/daily_passage_card.dart` | The passage of the day card on SC-02 (`DailyPassageCard`) |
 | `lib/ui/book_edit_screen.dart` | SC-03 View / add / edit book (mode switch, edit mode, the "Export notes" button) |
 | `lib/ui/book_viewer.dart` | SC-03 viewer mode (`BookViewer`) |
 | `lib/ui/isbn_lookup_dialog.dart` | SC-04 ISBN lookup result |
@@ -146,7 +149,7 @@
 ```mermaid
 flowchart LR
     subgraph ui["ui (screens)"]
-        screens["Screens<br/>language_select / book_list /<br/>book_edit / search /<br/>tag_manager / settings"]
+        screens["Screens<br/>language_select / book_list /<br/>book_edit / search /<br/>tag_manager / settings /<br/>daily_passage_card"]
         dialogs["isbn_lookup_dialog<br/>data_transfer<br/>note_export<br/>book_selection"]
         syncui["sync_settings"]
         common["common"]
@@ -162,6 +165,7 @@ flowchart LR
         cover["cover_image"]
         search["search"]
         bulktags["bulk_tags"]
+        passage["daily_passage"]
         backup["backup"]
         markdown["markdown_export"]
         csv["csv_import"]
@@ -184,7 +188,7 @@ flowchart LR
     models["models<br/>book.dart"]
     l10n["l10n<br/>AppLocalizations / labels"]
 
-    screens --> common & settings & library & search & cover & isbn & lookup
+    screens --> common & settings & library & search & cover & isbn & lookup & passage
     dialogs --> backup & lookup & repo & markdown & csv & bulktags & library
     screens --> repo & syncctl & syncui & engine & plan & clock
     syncui --> syncctl & auth & engine & plan
@@ -236,6 +240,8 @@ classDiagram
         +ColorThemeId colorTheme
         +ThemeMode themeMode
         +bool exportTextWithCovers
+        +bool dailyPassage
+        +LocalDate? dailyPassageHiddenOn
         +previewLanguage(code)
         +setLanguage(code) Future
         +setAutoResize(value) Future
@@ -243,6 +249,8 @@ classDiagram
         +setSort(value) Future
         +setColorTheme(value) Future
         +setThemeMode(value) Future
+        +setDailyPassage(value) Future
+        +hideDailyPassage(day) Future
         +setExportTextWithCovers(value) Future
         +resetAll() Future
         +initialLanguageFor(deviceLocale)$ String
@@ -268,6 +276,7 @@ classDiagram
         +wipeAllData()
         +tagNames() List~String~
         +listTags() List~TagUsage~
+        +favoriteNotes() List~FavoriteNote~
         +renameTag(id, newName, at) bool
         +deleteTag(id, at)
         +tagsOfBooks(ids) Map
@@ -411,10 +420,17 @@ classDiagram
         +String name
         +int bookCount
     }
+    class FavoriteNote {
+        +int bookId
+        +String title
+        +String? author
+        +Note note
+    }
     Book "1" *-- "0..*" Note
     Book "1" *-- "0..*" LocalDate : readDates
     Book --> ReadingStatus
     Note --> NoteCategory
+    FavoriteNote --> Note
     BookSummary --> ReadingStatus
 ```
 
@@ -463,6 +479,7 @@ classDiagram
 | `renameTag(id, newName, {at})` | Returns false if another tag has the same `name_key`. Updates `updated_at` of books with the tag, then renames it |
 | `deleteTag(id, {at})` | Updates `updated_at` of books with the tag, then deletes it (`book_tags` rows cascade) |
 | `tagsOfBooks(ids)` | For the given books that are not deleted, book id → list of tag names (an empty list for a book without tags). Ids that do not exist are left out |
+| `favoriteNotes()` | Favorite notes that have text (ignoring surrounding spaces), with their book's id, title, and author (candidates for the passage of the day). Deleted notes and notes of deleted books are left out. Ordered by note `uuid` (so that every computer has the same order) |
 | `replaceTags(tagsByBook, {at})` | Replaces each book's tags with the given ones (bulk tag editing and its undo; [5.19](#519-bulk-tag-editing)). In one transaction, sets each book's `updated_at` to `at` (deleted or missing books update no rows and are skipped), then deletes and re-adds its `book_tags`. Finally deletes unused tags and calls `onChanged` once. Returns the number of books replaced |
 | `existingUuids()` | Set of uuids of books that are not deleted (for import duplicate checks) |
 | `existingIsbnKeys()` | Set of ISBN matching keys of books that are not deleted |
@@ -559,6 +576,13 @@ classDiagram
 | `applyTagEdits(before, edits)` | Applies the edits to each book's current tags (`Map<int, List<String>>`) and returns the new tags of only the books that change. An added tag goes to the end unless a tag with the same `tagKey` is there; a removed tag removes every tag with the same `tagKey` |
 | `sameTags(a, b)` | Whether two sets of tags are the same, ignoring order and variations (`tagKey`) |
 
+#### `daily_passage.dart`
+
+| Element | Details |
+|---|---|
+| `pickDailyPassage(candidates, date, {skip})` | Chooses the passage for `date` from the candidates; null if there are none ([5.20](#520-passage-of-the-day)) |
+| `dailyPassageToday` | Function returning today's date (`LocalDate.today` by default; replaced in tests) |
+
 #### `app_clock.dart`, `google_auth.dart`
 
 | Element | Details |
@@ -605,7 +629,7 @@ classDiagram
 
 | Class | Holds | Notifies listeners when |
 |---|---|---|
-| `SettingsController` | Display language (saved value and in-progress preview), color theme (`ColorThemeId`), brightness (`ThemeMode`), automatic cover reduction, library view, sort order, whether text export includes covers | Each setter is called (before persisting) |
+| `SettingsController` | Display language (saved value and in-progress preview), color theme (`ColorThemeId`), brightness (`ThemeMode`), automatic cover reduction, library view, sort order, whether text export includes covers, whether to show the passage of the day and the day "Hide for today" was pressed | Each setter is called (before persisting) |
 | `LibraryController` | Book list (`List<BookSummary>`) and sort order | `reload()` completes; `sort` changes |
 | `SyncController` | Sign-in state (`SyncAuthState`), account email, whether syncing, last sync time, reason for the last failure, whether the first-sync choice is pending, data revision changed by sync (`dataRevision`), scheduled automatic sync | The state changes; a sync starts or ends ([5.16.8](#5168-automatic-sync)) |
 
@@ -637,13 +661,14 @@ flowchart TB
 |---|---|---|
 | `LanguageSelectScreen` | Stateful | Picks the initial choice from the device language, calls `previewLanguage` on each selection and `setLanguage` on Continue |
 | `BookListScreen` | Stateful | List / grid switch, sorting, menu. Opens SC-03 via `openBookEditor`. Holds a `BookSelection`; in selection mode it replaces the app bar with `selectionAppBar` and hides the + button ([5.19](#519-bulk-tag-editing)) |
+| `DailyPassageCard` | Stateful | The passage of the day on SC-02. Rebuilt when `SettingsController` or `LibraryController` changes; each time it reads `favoriteNotes` and chooses with `pickDailyPassage`. The number of "Another passage" presses (`_skip`) resets when the date changes. Background `surfaceContainerHigh`, with a 4 px `primary` bar on the left edge (the `Card` clips with `Clip.antiAlias` and holds a `DecoratedBox` with `Border(left:)`, because `BoxDecoration` cannot combine rounded corners with a left-only border) |
 | `BookEditScreen` | Stateful | Views or edits one book (see the table below). Registered books open in viewer mode, new books in edit mode |
 | `BookViewer` | Stateless | Viewer mode display. Takes the saved `Book` and shows only filled-in fields ([5.14](#514-viewer-mode)) |
 | `_NoteDraft` | Internal class | One note being edited (uuid, category, favorite, page and text fields). `toNote(now)` updates `updatedAt` only when the content (including favorite) changed |
 | `_NoteCard` | Stateless | Fields and move/delete buttons for one note. Keyed with `ObjectKey(_NoteDraft)` so state stays with the note when reordered |
 | `_TagEditor` | Stateful | Tag input. Passes the parent's text field and focus node to `Autocomplete` |
 | `showIsbnLookupDialog` | Function + Stateful | Returns a map of the fields to apply (`LookupField`) and their values |
-| `SearchScreen` | Stateful | Holds all books (without images) and runs `searchBooks` when conditions change. Selection mode works as on the library screen; the search data is reloaded after bulk tag editing and its undo |
+| `SearchScreen` | Stateful | Holds all books (without images) and runs `searchBooks` when conditions change. Selection mode works as on the library screen; the search data is reloaded after bulk tag editing and its undo. Toggling a favorite in the results also calls `LibraryController.reload` (to keep the passage of the day on the library in step) |
 | `TagManagerScreen` | Stateful | Shows `listTags`; reloads it and the book list after renaming or deleting |
 | `SettingsScreen` | Stateless | Changes settings. Color themes are chosen from `_ThemeSwatch` previews (primary color and status colors at the current brightness). The version comes from `PackageInfo` |
 | `runExport` / `runImport` | Functions | Export and import flows ([5.8](#58-export), [5.9](#59-import), [5.18](#518-goodreads-and-booklog-csv-import)) |
@@ -1944,6 +1969,20 @@ flowchart TB
 - Undo restores the previous tags (`previous`) with `replaceTags`, but only for books whose current tags are still the same as right after applying (`after`, compared with `sameTags`). Books changed again afterwards by another action or by sync are not restored.
 - The message uses `showMessage(actionLabel:, onAction:)`. With an action, a SnackBar does not close by itself by default (`persist`), so it sets `persist: false` and closes after 8 seconds.
 
+### 5.20 Passage of the day
+
+`pickDailyPassage(candidates, date, {skip})` chooses as follows (candidates are in the `uuid` order of `favoriteNotes`).
+
+1. `day` = days from 2000-01-01 to `date`, `n` = number of candidates
+2. `position` = `day % n` (which day of the round), `round` = `(day - position) / n` (which round)
+3. Shuffle 0..n-1 with Fisher–Yates, using Mulberry32 seeded with `round`
+4. Return the candidate at `(position + skip) % n` in the shuffled order
+
+- Within a round only `position` advances, so no candidate repeats. Each round has a different seed and therefore a different order.
+- Instead of `Random` from `dart:math`, Mulberry32 is written here. `Random` does not promise the same sequence for the same seed across SDK versions, which would break keeping the same passage across computers and app versions. A test pins the results for fixed dates.
+- When candidates are added or removed, `n` and the order change, so the day's passage may change.
+- The card shows nothing (`SizedBox.shrink`) when it is off (`dailyPassage` is false), when `dailyPassageHiddenOn` is today, or when there are no candidates.
+
 ---
 
 ## 6. Input validation
@@ -2041,6 +2080,8 @@ Expected business situations (not found, invalid input, duplicates, etc.) are no
 | `colorTheme` | String | `leather` | Color theme (`leather`/`forest`/`ocean`/`rose`/`monochrome`/`universal`) |
 | `themeMode` | String | `system` | Brightness (`system`/`light`/`dark`) |
 | `exportTextWithCovers` | bool | false | Whether text export includes covers (last choice) |
+| `dailyPassage` | bool | false | Whether to show the passage of the day above the library |
+| `dailyPassageHiddenOn` | String | none | The day the passage of the day was hidden with "Hide for today" (`yyyy-MM-dd`) |
 
 The sync record (whether this device has synced, the last sync time, the difference from the server time) is not stored in settings but in `sync-state.json` in the same folder as the library ([5.16.11](#51611-files-on-the-device)). In builds given the development option `COLOPHON_DATA_DIR`, keys are prefixed with `colophon-dev-{folder name}.` ([5.16.12](#51612-build-time-configuration-and-development-libraries)).
 
@@ -2135,4 +2176,5 @@ Run with `flutter test` (271 tests as of 2026-10-15). Tests that use the databas
 | `test/csv_import_test.dart` | `csv_import.dart`, `text_encoding.dart`, CSV import screen | CSV parsing (quotes, line breaks, `""`, CRLF, a `"` inside an unquoted field, last line without a line break), UTF-8 with and without BOM and Shift_JIS (Windows extended characters), Goodreads (every mapped field, shelves to statuses and tags, user-made exclusive shelves, CRLF and character references in reviews, empty reviews, rating note language, no duplicates on a second import), Booklog (positional Shift_JIS without a header, the real export's shape (all quoted, 17 columns, CRLF inside fields, comma-separated tags, "?", e-books), header in another order with UTF-8 BOM, English service name), rejecting other CSVs, the import dialog offering only "Add" |
 | `test/bulk_tags_test.dart` | `bulk_tags.dart` | How edits are applied (added at the end, unchanged books left out, leave as is), tags that differ only in case or full-width/half-width, `sameTags` |
 | `test/bulk_tag_edit_test.dart` | Selection mode, SC-14 | Long-press, Ctrl/Shift-click, Ctrl+A, Esc, ×, Back; right-click and marks in the cover grid; the three checkbox states and cycle order; filtering and new tags; Apply and Cancel; Undo (books changed elsewhere in the meantime are not restored); editing from search results and reloading |
+| `test/daily_passage_test.dart` | `daily_passage.dart`, `DailyPassageCard` | Same passage on the same day, no repeats within a round, how "Another passage" advances, pinned results for fixed dates, hidden by default, source shown and Open book, nothing shown without favorites, Hide for today (still hidden after restart, shown the next day), the switch in Settings, reloading after a favorite is removed in the search results |
 | `test/helpers.dart` / `test/sync_fakes.dart` | — | Creating a test DB and sample books / fakes for sync tests (sign-in, Drive, etc.) |

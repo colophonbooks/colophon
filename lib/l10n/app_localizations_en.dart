@@ -308,6 +308,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get apply => 'Apply';
 
   @override
+  String get dailyPassageTitle => 'Passage of the day';
+
+  @override
+  String get dailyPassageNext => 'Another passage';
+
+  @override
+  String get dailyPassageOpenBook => 'Open book';
+
+  @override
+  String get dailyPassageHide => 'Hide for today';
+
+  @override
   String get isbnLookup => 'Fetch details from ISBN';
 
   @override
@@ -730,6 +742,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsAutoResizeDesc =>
       'Images over 2000 px or 2 MB are reduced to 2000 px on the long side when added.';
+
+  @override
+  String get settingsDailyPassage => 'Show the passage of the day';
+
+  @override
+  String get settingsDailyPassageDesc =>
+      'Shows one of your favorite (★) notes above the library each day.';
 
   @override
   String get settingsAppearance => 'Appearance';

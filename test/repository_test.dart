@@ -431,6 +431,29 @@ void main() {
     });
   });
 
+  test('今日の一節の候補は、本文のあるお気に入りのノートだけで、削除済みの書籍・ノートは含めない', () {
+    final book = repo.saveBook(sampleBook(title: '候補の本', author: '著者A', notes: [
+      Note(uuid: 'n-b', body: '二つ目', favorite: true, category: NoteCategory.learning, page: 30),
+      Note(uuid: 'n-a', body: '一つ目', favorite: true),
+      Note(uuid: 'n-plain', body: 'お気に入りでない', favorite: false),
+      Note(uuid: 'n-blank', body: '  \n ', favorite: true, page: 5),
+    ]));
+    final deletedBook = repo.saveBook(sampleBook(title: '削除した本', notes: [Note(uuid: 'n-gone', body: '消えた本', favorite: true)]));
+    repo.deleteBook(deletedBook);
+    final noteDeleted = repo.saveBook(sampleBook(title: 'ノートを消した本', notes: [Note(uuid: 'n-removed', body: '消したノート', favorite: true)]));
+    repo.saveBook(
+      sampleBook(id: noteDeleted, uuid: repo.getBook(noteDeleted)!.uuid, title: 'ノートを消した本'),
+      removedNotes: {'n-removed'},
+    );
+
+    final result = repo.favoriteNotes();
+
+    expect(result.map((f) => f.note.uuid), ['n-a', 'n-b'], reason: 'ノートの uuid の順');
+    final second = result[1];
+    expect((second.bookId, second.title, second.author), (book, '候補の本', '著者A'));
+    expect((second.note.body, second.note.category, second.note.page), ('二つ目', NoteCategory.learning, 30));
+  });
+
   test('同じ ISBN の書籍は、ハイフンの有無や ISBN-10／13 の違いを問わず見つけ、削除済みと除外した書籍は含めない', () {
     final hyphen = repo.saveBook(sampleBook(title: 'ハイフン付き', isbn: '978-4-10-100001-5'));
     repo.saveBook(sampleBook(title: '10桁', isbn: '4101000018'));

@@ -1,4 +1,5 @@
 import 'package:colophon/data/book_repository.dart';
+import 'package:colophon/models/book.dart';
 import 'package:colophon/state/settings_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +16,8 @@ void main() {
     expect(s.colorTheme, ColorThemeId.leather);
     expect(s.themeMode, ThemeMode.system);
     expect(s.exportTextWithCovers, isFalse);
+    expect(s.dailyPassage, isFalse, reason: '今日の一節は、使う人が設定で有効にする');
+    expect(s.dailyPassageHiddenOn, isNull);
   });
 
   test('ステータス順の並び方も保存され、次に起動したときに読み込まれる', () async {
@@ -35,6 +38,8 @@ void main() {
     await s.setColorTheme(ColorThemeId.universal);
     await s.setThemeMode(ThemeMode.dark);
     await s.setExportTextWithCovers(true);
+    await s.setDailyPassage(true);
+    await s.hideDailyPassage(const LocalDate(2026, 12, 11));
 
     final reloaded = SettingsController(prefs);
     expect(reloaded.locale, const Locale('fr'));
@@ -44,10 +49,18 @@ void main() {
     expect(reloaded.colorTheme, ColorThemeId.universal);
     expect(reloaded.themeMode, ThemeMode.dark);
     expect(reloaded.exportTextWithCovers, isTrue);
+    expect(reloaded.dailyPassage, isTrue);
+    expect(reloaded.dailyPassageHiddenOn, const LocalDate(2026, 12, 11));
   });
 
   test('すべて初期化すると、保存値も消えて言語選択からやり直しになる', () async {
-    SharedPreferences.setMockInitialValues({'language': 'ja', 'colorTheme': 'rose', 'gridView': true});
+    SharedPreferences.setMockInitialValues({
+      'language': 'ja',
+      'colorTheme': 'rose',
+      'gridView': true,
+      'dailyPassage': true,
+      'dailyPassageHiddenOn': '2026-12-11',
+    });
     final prefs = await SharedPreferences.getInstance();
     final s = SettingsController(prefs);
 
@@ -56,6 +69,8 @@ void main() {
     expect(s.hasChosenLanguage, isFalse);
     expect(s.colorTheme, ColorThemeId.leather);
     expect(s.gridView, isFalse);
+    expect(s.dailyPassage, isFalse);
+    expect(s.dailyPassageHiddenOn, isNull);
     expect(prefs.getKeys(), isEmpty);
   });
 

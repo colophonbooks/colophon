@@ -238,3 +238,13 @@ class TagUsage {
   final String name;
   final int bookCount;
 }
+
+/// お気に入りのノートと、その書籍の書名・著者（今日の一節の候補）。
+class FavoriteNote {
+  const FavoriteNote({required this.bookId, required this.title, required this.author, required this.note});
+
+  final int bookId;
+  final String title;
+  final String? author;
+  final Note note;
+}

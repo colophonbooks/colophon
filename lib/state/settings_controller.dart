@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/book_repository.dart';
+import '../models/book.dart';
 
 /// 選択できる表示言語。言語を増やすときは ARB ファイルを追加し、ここに1行足す。
 /// 名前は各言語自身の表記にする（どの言語で表示中でも読めるように）。
@@ -29,7 +30,9 @@ class SettingsController extends ChangeNotifier {
         _colorTheme =
             ColorThemeId.values.asNameMap()[_prefs.getString(_kColorTheme)] ?? ColorThemeId.leather,
         _themeMode = ThemeMode.values.asNameMap()[_prefs.getString(_kThemeMode)] ?? ThemeMode.system,
-        _exportTextWithCovers = _prefs.getBool(_kExportTextWithCovers) ?? false;
+        _exportTextWithCovers = _prefs.getBool(_kExportTextWithCovers) ?? false,
+        _dailyPassage = _prefs.getBool(_kDailyPassage) ?? false,
+        _dailyPassageHiddenOn = LocalDate.tryParse(_prefs.getString(_kDailyPassageHiddenOn));
 
   static const _kLanguage = 'language';
   static const _kAutoResize = 'autoResizeCover';
@@ -38,6 +41,8 @@ class SettingsController extends ChangeNotifier {
   static const _kColorTheme = 'colorTheme';
   static const _kThemeMode = 'themeMode';
   static const _kExportTextWithCovers = 'exportTextWithCovers';
+  static const _kDailyPassage = 'dailyPassage';
+  static const _kDailyPassageHiddenOn = 'dailyPassageHiddenOn';
 
   final SharedPreferences _prefs;
   String? _languageCode;
@@ -48,6 +53,8 @@ class SettingsController extends ChangeNotifier {
   ColorThemeId _colorTheme;
   ThemeMode _themeMode;
   bool _exportTextWithCovers;
+  bool _dailyPassage;
+  LocalDate? _dailyPassageHiddenOn;
 
   /// 初回起動の言語選択を済ませたか。
   bool get hasChosenLanguage => _languageCode != null;
@@ -68,6 +75,12 @@ class SettingsController extends ChangeNotifier {
 
   /// テキストのエクスポートに書影を含めるか（前回の選択）。
   bool get exportTextWithCovers => _exportTextWithCovers;
+
+  /// 書籍一覧の上に今日の一節を出すか（初期値は出さない）。
+  bool get dailyPassage => _dailyPassage;
+
+  /// 今日の一節のカードを「今日は閉じる」で閉じた日。
+  LocalDate? get dailyPassageHiddenOn => _dailyPassageHiddenOn;
 
   /// 端末の言語が対応言語ならそれを、なければ英語を初期候補にする。
   static String initialLanguageFor(Locale deviceLocale) {
@@ -128,6 +141,8 @@ class SettingsController extends ChangeNotifier {
     _colorTheme = ColorThemeId.leather;
     _themeMode = ThemeMode.system;
     _exportTextWithCovers = false;
+    _dailyPassage = false;
+    _dailyPassageHiddenOn = null;
     notifyListeners();
   }
 
@@ -135,5 +150,17 @@ class SettingsController extends ChangeNotifier {
     _exportTextWithCovers = value;
     notifyListeners();
     await _prefs.setBool(_kExportTextWithCovers, value);
+  }
+
+  Future<void> setDailyPassage(bool value) async {
+    _dailyPassage = value;
+    notifyListeners();
+    await _prefs.setBool(_kDailyPassage, value);
+  }
+
+  Future<void> hideDailyPassage(LocalDate day) async {
+    _dailyPassageHiddenOn = day;
+    notifyListeners();
+    await _prefs.setString(_kDailyPassageHiddenOn, day.toIso());
   }
 }

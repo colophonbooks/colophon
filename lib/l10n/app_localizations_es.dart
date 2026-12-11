@@ -309,6 +309,18 @@ class AppLocalizationsEs extends AppLocalizations {
   String get apply => 'Aplicar';
 
   @override
+  String get dailyPassageTitle => 'Pasaje del día';
+
+  @override
+  String get dailyPassageNext => 'Otro pasaje';
+
+  @override
+  String get dailyPassageOpenBook => 'Abrir el libro';
+
+  @override
+  String get dailyPassageHide => 'Ocultar por hoy';
+
+  @override
   String get isbnLookup => 'Obtener datos a partir del ISBN';
 
   @override
@@ -737,6 +749,13 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get settingsAutoResizeDesc =>
       'Al añadirlas, las imágenes de más de 2000 px o 2 MB se reducen a 2000 px en el lado más largo.';
+
+  @override
+  String get settingsDailyPassage => 'Mostrar el pasaje del día';
+
+  @override
+  String get settingsDailyPassageDesc =>
+      'Muestra cada día una de tus notas favoritas (★) sobre la lista de libros.';
 
   @override
   String get settingsAppearance => 'Apariencia';
