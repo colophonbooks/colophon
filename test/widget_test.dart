@@ -243,6 +243,86 @@ void main() {
     expect(find.byTooltip('お気に入りから外す'), findsOneWidget);
   });
 
+  group('同じ ISBN の書籍の確認', () {
+    Future<void> addBook(WidgetTester tester, {required String title, required String isbn}) async {
+      await tester.tap(find.text('書籍を追加'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextFormField, '書籍名 *'), title);
+      await tester.enterText(find.widgetWithText(TextFormField, 'ISBN'), isbn);
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+    }
+
+    const dialogTitle = '同じ ISBN の書籍があります';
+
+    testWidgets('新しく登録する書籍の ISBN が登録済みなら知らせ、「キャンセル」なら保存せず編集を続ける', (tester) async {
+      repo.saveBook(sampleBook(title: '登録済みの本', isbn: '9784101000015'));
+      await pumpApp(tester, language: 'ja');
+      await addBook(tester, title: '新しい本', isbn: '978-4-10-100001-5');
+
+      expect(find.text(dialogTitle), findsOneWidget, reason: 'ハイフンの有無は問わない');
+      expect(find.text('同じ ISBN の「登録済みの本」がすでに登録されています。このまま保存しますか？'), findsOneWidget);
+      await tester.tap(find.text('キャンセル'));
+      await tester.pumpAndSettle();
+
+      expect(repo.countBooks(), 1);
+      expect(find.text('書籍の登録'), findsOneWidget, reason: '入力した内容のまま編集を続けられる');
+      expect(find.widgetWithText(TextFormField, '新しい本'), findsOneWidget);
+    });
+
+    testWidgets('確認で「保存」を選べば、同じ ISBN でも登録できる', (tester) async {
+      repo.saveBook(sampleBook(title: '登録済みの本', isbn: '9784101000015'));
+      await pumpApp(tester, language: 'ja');
+      await addBook(tester, title: '2冊目', isbn: '4101000018');
+
+      expect(find.text(dialogTitle), findsOneWidget, reason: 'ISBN-10 と ISBN-13 の違いも問わない');
+      await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('保存')));
+      await tester.pumpAndSettle();
+
+      expect(repo.countBooks(), 2);
+      expect(find.text('2冊目'), findsOneWidget, reason: '一覧に戻っている');
+    });
+
+    testWidgets('ISBN が重ならない・空・正しくないときは確かめずに保存する', (tester) async {
+      repo.saveBook(sampleBook(title: '登録済みの本', isbn: '9784101000015'));
+      await pumpApp(tester, language: 'ja');
+      await addBook(tester, title: '別の本', isbn: '9784167110062');
+      await addBook(tester, title: 'ISBN なし', isbn: '');
+      await addBook(tester, title: '桁の違う ISBN', isbn: '978410100001');
+
+      expect(find.text(dialogTitle), findsNothing);
+      expect(repo.countBooks(), 4);
+    });
+
+    testWidgets('登録済みの書籍は、ISBN を変えたときだけ確かめる', (tester) async {
+      repo.saveBook(sampleBook(title: '1冊目', isbn: '9784101000015'));
+      repo.saveBook(sampleBook(title: '2冊目', isbn: '9784101000015'));
+      repo.saveBook(sampleBook(title: '3冊目', isbn: '9784167110062'));
+      await pumpApp(tester, language: 'ja');
+
+      Future<void> edit(String title, {String? isbn}) async {
+        await tester.tap(find.text(title));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('編集'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.widgetWithText(TextFormField, '書籍名 *'), '$title（直した）');
+        if (isbn != null) await tester.enterText(find.widgetWithText(TextFormField, 'ISBN'), isbn);
+        await tester.tap(find.text('保存'));
+        await tester.pumpAndSettle();
+      }
+
+      await edit('2冊目');
+      expect(find.text(dialogTitle), findsNothing, reason: 'もともと重なっている ISBN のままなら、保存のたびに聞かない');
+      expect(find.text('2冊目（直した）'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      await edit('3冊目', isbn: '978-4-10-100001-5');
+      expect(find.text(dialogTitle), findsOneWidget);
+      expect(find.textContaining('「1冊目」'), findsOneWidget, reason: '自分自身は含めず、最初に登録した書籍を挙げる');
+    });
+  });
+
   group('ビューアモード', () {
     Future<void> openBook(WidgetTester tester, String title) async {
       await pumpApp(tester, language: 'ja');

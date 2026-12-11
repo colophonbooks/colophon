@@ -27,6 +27,7 @@
 | 1.12 | 2026-12-08 | Added the Stopped reading status (F-05, SC-02, SC-03, [6.5](#65-codes), [7.1](#71-reading-status); sync data format v2 and export format v2), exporting the notes of one book (F-16, SC-13, [8.11](#811-exporting-the-notes-of-a-book)), Markdown export (F-11, [8.4](#84-export)), adding books from Goodreads and Booklog CSV files (F-12, [8.5](#85-import), [9.6](#96-goodreads-and-booklog-csv-files)), and a notice after updating from an earlier version that asks the user to update their other computers. Added the related constraints |
 | 1.13 | 2026-12-08 | Updated the target version to 1.3.0 |
 | 1.14 | 2026-12-10 | Revised the Booklog CSV format to match a real export file ([9.6](#96-goodreads-and-booklog-csv-files)). Added the constraint that characters outside Shift_JIS become "?". The Japanese rating note now reads 「ブクログの評価」 without a space |
+| 1.15 | 2026-12-11 | Saving a book now asks for confirmation when another book has the same ISBN ([6.3](#63-book-fields)). Corrected the Booklog export steps to "Bookshelf settings" (本棚の設定) |
 
 ## Contents
 
@@ -612,7 +613,7 @@ erDiagram
 |---|---|---|---|
 | Title | ✓ | Text (at least 1 character after trimming spaces) | |
 | Author, translator, supervisor, publisher | | Text | Free text; separate multiple people as you like |
-| ISBN | | Text | 10 or 13 digits; hyphens and full-width digits allowed. An invalid check digit only triggers a warning |
+| ISBN | | Text | 10 or 13 digits; hyphens and full-width digits allowed. An invalid check digit only triggers a warning. On saving, if another book has the same ISBN (regardless of hyphens or of 10 versus 13 digits), the user is asked whether to save anyway (saving is not blocked, since someone may own two copies). For a registered book, this is asked only when its ISBN was changed |
 | Edition | | Text | Free text such as "2nd edition, 3rd printing" |
 | Status | ✓ | Not set, Unread, Reading, Stopped, Finished | Default is Not set |
 | Progress | | Integer 0–100 | Kept when the status changes; displayed only while Reading or Stopped |
@@ -1232,7 +1233,7 @@ Books registered in other reading services can be added from the CSV file that t
 
 | Item | Goodreads | Booklog (ブクログ) |
 |---|---|---|
-| Getting the file | On the website: My Books → Import and export → Export Library | In a PC browser: the bookshelf's Settings (設定) → Export (エクスポート) (from public information) |
+| Getting the file | On the website: My Books → Import and export → Export Library | In a PC browser: the wrench button above the bookshelf, "Bookshelf settings" (本棚の設定) → Export (エクスポート) |
 | Recognized by | A header row with `Title` and `Exclusive Shelf` | Rows that fit the fixed column order (a real export has no header row). A header row with `タイトル` and the Booklog column names is read by name |
 | Character encoding | UTF-8 (with or without BOM) or Windows Shift_JIS (CP932), detected from the contents | Same |
 | Taken in | Title, authors, publisher, ISBN, status, finish date, date added, shelves as tags, rating, review, private notes | Title, author, publisher, ISBN, reading state, finish date, date registered, tags, rating, review, private memo |

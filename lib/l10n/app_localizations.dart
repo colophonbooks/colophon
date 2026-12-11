@@ -486,6 +486,18 @@ abstract class AppLocalizations {
   /// **'This ISBN may be incorrect. You can still save it.'**
   String get isbnInvalidWarning;
 
+  /// No description provided for @duplicateIsbnTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A book with this ISBN already exists'**
+  String get duplicateIsbnTitle;
+
+  /// No description provided for @duplicateIsbnBody.
+  ///
+  /// In en, this message translates to:
+  /// **'“{title}” already has this ISBN. Save anyway?'**
+  String duplicateIsbnBody(String title);
+
   /// No description provided for @isbnLookup.
   ///
   /// In en, this message translates to:

@@ -208,6 +208,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get isbnInvalidWarning => '此 ISBN 可能有误，但仍可保存。';
 
   @override
+  String get duplicateIsbnTitle => '已有相同 ISBN 的书籍';
+
+  @override
+  String duplicateIsbnBody(String title) {
+    return '《$title》已使用相同的 ISBN 登记。仍要保存吗？';
+  }
+
+  @override
   String get isbnLookup => '通过 ISBN 获取书籍信息';
 
   @override

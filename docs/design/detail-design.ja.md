@@ -27,6 +27,7 @@
 | 1.12 | 2026-12-08 | ステータス「中断」を追加（`ReadingStatus.stopped`・`hasProgress`。移行中は外部キーを止めるスキーマ v5（[4.3](#43-スキーマの移行)）、ステータス順の並べ替え、ステータスの色とアイコン（[5.12](#512-配色テーマ)）、エクスポート形式 v2 と同期データ形式 v2（[5.16.2](#5162-同期データの形式)））。1冊分のノートの書き出し（[5.17](#517-ノートの書き出し)）、Markdown のエクスポート（[5.8](#58-エクスポート)）、Goodreads・ブクログの CSV の取り込み（[5.18](#518-goodreadsブクログの-csv-の取り込み)）、前の版から更新したときにほかのパソコンの更新を促す知らせ（`_SyncFormatNotice`）を追加。関連するファイル・クラス・メッセージ・定数・テストを更新 |
 | 1.13 | 2026-12-08 | 対象のバージョンを 1.3.0 に更新 |
 | 1.14 | 2026-12-10 | ブクログの CSV を実際の書き出しファイルで確かめ、「確かめられていないこと」を「実際の書き出しで確かめたこと」に改めた（[5.18](#518-goodreadsブクログの-csv-の取り込み)）。`importRatingNote` の日本語を「{source}の評価」に改め、実際の書き出しと同じ形のテストを追加 |
+| 1.15 | 2026-12-11 | 書籍の保存で、同じ ISBN の書籍がほかにあれば確かめる `_confirmDuplicateIsbn` と `BookRepository.titlesWithSameIsbn` を追加（[5.2](#52-書籍の保存)）。関連するメッセージ・入力チェック・テストを更新 |
 
 ## 目次
 
@@ -266,6 +267,7 @@ classDiagram
         +deleteTag(id, at)
         +existingUuids() Set~String~
         +existingIsbnKeys() Set~String~
+        +titlesWithSameIsbn(isbn, excludeId) List~String~
         +setNoteFavorite(noteUuid, favorite, at) bool
         +exportSyncSnapshot() SyncSnapshot
         +coverByHash(hash) SyncCover?
@@ -455,6 +457,7 @@ classDiagram
 | `deleteTag(id, {at})` | そのタグが付いた書籍の `updated_at` を更新してから削除（`book_tags` は外部キーで連動削除） |
 | `existingUuids()` | 削除済みでない書籍の uuid の集合（インポートの重複判定用） |
 | `existingIsbnKeys()` | 削除済みでない書籍の ISBN 同一判定キーの集合 |
+| `titlesWithSameIsbn(isbn, {excludeId})` | `isbnMatchKey` が `isbn` と同じで削除済みでない書籍の書名（id の順）。`excludeId` の書籍は除く。正しい ISBN でなければ空。保存されている ISBN の表記はそろっていない（ハイフン付き・10桁など）ため、SQL では絞らずに読み、同一判定キーで比べる |
 | `setNoteFavorite(noteUuid, favorite, {at})` | ノート1件のお気に入りを切り替えてすぐ保存し、ノートとその書籍の `updated_at` を更新する。対象がない・削除済みなら false（[5.13](#513-ノートのお気に入り)） |
 | `exportSyncSnapshot()` | 削除済みの印も含めた全データを同期データ（`SyncSnapshot`）の形で取り出す。書影の中身は含めない。v4 より前に保存した書影の `cover_hash` が空なら、ここで計算して埋める（[5.16.2](#5162-同期データの形式)） |
 | `coverByHash(hash)` | `cover_hash` が一致する書影（中身・MIME タイプ・サムネイル）。なければ null |
@@ -881,6 +884,7 @@ sequenceDiagram
 
 1. `_closeIfDeletedElsewhere()`: 登録済みの書籍が同期でほかのパソコンから削除されていたら、知らせて画面を閉じ、保存しない（[5.16.13](#51613-画面との連携)）。
 2. `Form.validate()`（[6. 入力チェック](#6-入力チェック)）。NG なら終了。
+   - `_confirmDuplicateIsbn()`: ISBN の同一判定キー（`isbnMatchKey`）が編集前と同じなら何もしない（もともと重なっている書籍で、保存のたびに聞かないため）。違えば `BookRepository.titlesWithSameIsbn(ISBN, excludeId: 編集中の書籍の id)` で同じ ISBN の書籍を探し、あれば `confirmDialog`（`duplicateIsbnTitle`・`duplicateIsbnBody`（最初に登録した書籍の書名）、ボタン「保存」）。キャンセルなら終了（入力した内容のまま編集を続ける）。ダイアログを出している間に削除されていることがあるので、そのあと 1. をもう一度行う。
 3. `_commitPendingTag()`: タグ欄に残った文字を、同じ `tagKey` のタグがなければ追加。
 4. 進捗: `int.tryParse` の結果が 0〜100 ならその値、それ以外は null（非表示の欄に残った範囲外の値を捨てる）。
 5. ノート: 各 `_NoteDraft.toNote(now)` のうち `isEmpty` でないもの（`now` は `AppClock.now()`）。
@@ -1901,6 +1905,7 @@ sequenceDiagram
 | SC-03 | 進捗 | 空、または 0〜100 の整数（数字以外は入力できない） | `progressInvalid` |
 | SC-03 | ノートのページ | 空、または1以上の整数（数字以外は入力できない） | `pageInvalid` |
 | SC-03 | ISBN | 空、または正しい ISBN。正しくなくても保存可（警告のみ） | `isbnInvalidWarning`（警告） |
+| SC-03 | ISBN（保存時） | ほかの書籍と同じ ISBN なら確かめる（保存は可。登録済みの書籍は ISBN を変えたときだけ） | `duplicateIsbnTitle`・`duplicateIsbnBody`（確認） |
 | SC-03 | ISBN から取得 | 正しい ISBN であること | `isbnLookupInvalid` |
 | SC-06 | タグ名 | 空でないこと、ほかのタグと同じ `tagKey` でないこと | `tagNameRequired`、`tagExists` |
 
@@ -1926,6 +1931,7 @@ sequenceDiagram
 | `exportNotesEmpty` | 情報 | この書籍には書き出すノートがありません。 | ノートのない書籍で「ノートを書き出す」 |
 | `exportNotesSaveFirstTitle` / `exportNotesSaveFirstBody` / `exportNotesSaveAndExport` | 確認 | 保存してから書き出しますか？／保存していない変更があります。書き出すのは保存した内容です。／保存して書き出す | 未保存の変更があるときの「ノートを書き出す」 |
 | `exportNotesCount` | 情報 | 書き出すノートが選ばれていません／{count}件のノートを書き出します | SC-13 |
+| `duplicateIsbnTitle` / `duplicateIsbnBody` | 確認 | 同じ ISBN の書籍があります／同じ ISBN の「{title}」がすでに登録されています。このまま保存しますか？ | SC-03 の保存で、同じ ISBN の書籍がほかにあるとき |
 | `genericError` | エラー | エラーが発生しました。 | 保存時の予期しないエラー |
 | `deleteBookConfirm` / `deleteNoteConfirm` / `deleteTagConfirm` / `importReplaceConfirm` / `unsavedBody` | 確認 | 「…」を削除しますか？ など | 取り消せない操作の前 |
 | `askAddReadDateBody` | 確認 | 今日（{date}）の日付で読了記録を追加しますか？ | ステータスを読了に変えたとき |
@@ -2057,13 +2063,13 @@ sequenceDiagram
 | ファイル | 対象 | 主な確認内容 |
 |---|---|---|
 | `test/isbn_test.dart` | `isbn.dart` | ISBN-10/13 の検証、全角・ハイフン、X、同一判定キー（不正な ISBN は null） |
-| `test/repository_test.dart` | `BookRepository`、移行 | 保存と読み込み、置き換え、重複の除去、並び順、削除済みの印、復活、ノート ID、タグ管理（ASCII 以外の同一判定を含む）、タグ変更時の更新日時、入れ子トランザクションのロールバック、v1→v2・v2→v3・v3→v4（書影の SHA-256 は同期データを作るときに埋める）・v4→v5（書籍・ノート・読了日・タグを残し、中断を保存できる）の移行、中断を含むステータス順、新しい版の拒否、ノートのお気に入り（保存・即時切り替え・削除済みは対象外） |
+| `test/repository_test.dart` | `BookRepository`、移行 | 保存と読み込み、置き換え、重複の除去、並び順、削除済みの印、復活、ノート ID、タグ管理（ASCII 以外の同一判定を含む）、タグ変更時の更新日時、入れ子トランザクションのロールバック、v1→v2・v2→v3・v3→v4（書影の SHA-256 は同期データを作るときに埋める）・v4→v5（書籍・ノート・読了日・タグを残し、中断を保存できる）の移行、中断を含むステータス順、新しい版の拒否、ノートのお気に入り（保存・即時切り替え・削除済みは対象外）、同じ ISBN の書籍の検索（ハイフン・ISBN-10／13・全角・削除済みと除外） |
 | `test/search_test.dart` | `searchBooks` | 大文字小文字・全角半角、複数語の AND（書籍項目とノートをまたぐ）、検索対象、ISBN のハイフン、ノート分類（分類なし含む）、お気に入り（分類との組み合わせ）、ステータス、タグ（AND・全角）、読了日の範囲 |
 | `test/backup_test.dart` | `backup.dart` | ZIP の構成、ZIP・SQLite の往復で全項目が一致、不正なファイル・新しい形式の拒否、不正値の読み替え、中断のステータスと進捗の往復、テキストの書式（日本語・英語・通し番号・お気に入りの★）、テキスト＋書影の ZIP の構成、書影のファイル名の規則、置き換え・追加の判定、削除済みの印と復活、取り込んだ書籍とノートの更新日時が取り込んだ時刻になること |
 | `test/cover_image_test.dart` | `cover_image.dart` | 縮小の条件（2000px・2MB）、自動縮小オフ、サムネイルの大きさ、TIFF の変換、画像でないデータ |
 | `test/isbn_lookup_test.dart` | `isbn_lookup.dart` | 問い合わせる順番の振り分け、各取得元の実応答（2026-10 取得）の解析（国立国会図書館・Open Library・米国議会図書館・フランス国立図書館・ドイツ国立図書館）、責任表示と目録の著者表示の振り分け、取得元の切り替え（`MockClient`）、通信エラーと「見つからない」の区別、User-Agent |
 | `test/theme_test.dart` | `app_theme.dart` | 全テーマ×明暗のコントラスト比、モノクロがグレーだけか、色覚シミュレーションでのステータス色の見分け、アイコンの重複なし（[5.12](#512-配色テーマ)） |
-| `test/widget_test.dart` | 画面 | 初回の言語選択、書籍名だけでの登録と必須チェック、入力途中のタグと範囲外の進捗での保存、進捗%の表示条件（読書中・中断）、ステータスの選択肢で読書中と読了の間に中断があり進捗を残せること、一覧の切り替え、配色テーマ・明るさの切り替えと保存、エクスポートの「書影も含める」の保存、編集画面と検索結果でのお気に入りの切り替え、ビューアモード（開いたときのモード・未入力項目と編集用操作を出さない・★は切り替わらない・モード切り替えでの保存／破棄／キャンセル・保存後にビューアへ戻る・入力エラー時は編集モードのまま・年付きの日付）、未保存時の破棄確認 |
+| `test/widget_test.dart` | 画面 | 初回の言語選択、書籍名だけでの登録と必須チェック、入力途中のタグと範囲外の進捗での保存、進捗%の表示条件（読書中・中断）、ステータスの選択肢で読書中と読了の間に中断があり進捗を残せること、一覧の切り替え、配色テーマ・明るさの切り替えと保存、エクスポートの「書影も含める」の保存、編集画面と検索結果でのお気に入りの切り替え、ビューアモード（開いたときのモード・未入力項目と編集用操作を出さない・★は切り替わらない・モード切り替えでの保存／破棄／キャンセル・保存後にビューアへ戻る・入力エラー時は編集モードのまま・年付きの日付）、未保存時の破棄確認、保存時の同じ ISBN の確認（キャンセルで編集を続ける・「保存」で登録・重ならない／空／正しくない ISBN では出さない・登録済みの書籍は ISBN を変えたときだけ） |
 | `test/settings_test.dart` | `SettingsController` | 既定値、全設定の保存と読み込み、すべての初期化（`resetAll`）、壊れた保存値での起動 |
 | `test/google_auth_test.dart` | `google_auth.dart` | PKCE（RFC 7636 の例との一致、コードベリファイアの文字）、認可 URL（`drive.appdata` だけ、PKCE と `state`）、戻り先 URL の解析（`state` の不一致、拒否、コードなし）、ループバックでの待ち受け（127.0.0.1 だけ、favicon などの無視、中止）、コードの交換と保存、メールアドレスが取れない場合、壊れた保存内容、ログアウト（通信失敗でも消す）、保存形式の往復、クライアント ID なし |
 | `test/sync_test.dart` | `sync_plan.dart`、`sync_snapshot.dart`、`BookRepository` の同期部分 | 統合の規則（新しい方・同時刻・削除と編集の前後・ノートごとの判定・書籍と一緒に消えたノートの復活・タグの表記・必要な書影）、初めての同期の3つの方法（ISBN でのまとめ、ISBN がない・不正な書籍）、同期データの形式（往復、削除済みは書名などを持たない、不正値の直し方、読めない記録、新しい版、中断のステータスと進捗）、2台の端末での同期（書影・ノートの順番・タグ・読了日、別々のノート、削除、書影の差し替え、編集画面を開いている間に届いたノート、書影が届いていない場合） |

@@ -69,6 +69,8 @@
   "progressInvalid": "请输入 0 到 100 之间的整数。",
   "pageInvalid": "请输入大于或等于 1 的整数。",
   "isbnInvalidWarning": "此 ISBN 可能有误，但仍可保存。",
+  "duplicateIsbnTitle": "已有相同 ISBN 的书籍",
+  "duplicateIsbnBody": "《{title}》已使用相同的 ISBN 登记。仍要保存吗？",
   "isbnLookup": "通过 ISBN 获取书籍信息",
   "isbnLookupInvalid": "请输入有效的 ISBN 以获取书籍信息。",
   "coverSection": "封面",

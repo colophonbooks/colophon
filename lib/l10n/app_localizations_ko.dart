@@ -208,6 +208,14 @@ class AppLocalizationsKo extends AppLocalizations {
   String get isbnInvalidWarning => 'ISBN이 올바르지 않을 수 있어요. 그래도 저장할 수 있어요.';
 
   @override
+  String get duplicateIsbnTitle => '같은 ISBN의 책이 있어요';
+
+  @override
+  String duplicateIsbnBody(String title) {
+    return '‘$title’이(가) 이미 같은 ISBN으로 등록되어 있어요. 그래도 저장할까요?';
+  }
+
+  @override
   String get isbnLookup => 'ISBN으로 책 정보 가져오기';
 
   @override

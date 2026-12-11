@@ -391,6 +391,22 @@ void main() {
       repo.deleteTag(tag.id);
       expect(repo.getBook(id)!.tags, ['残すタグ']);
     });
+
+  });
+
+  test('同じ ISBN の書籍は、ハイフンの有無や ISBN-10／13 の違いを問わず見つけ、削除済みと除外した書籍は含めない', () {
+    final hyphen = repo.saveBook(sampleBook(title: 'ハイフン付き', isbn: '978-4-10-100001-5'));
+    repo.saveBook(sampleBook(title: '10桁', isbn: '4101000018'));
+    final deleted = repo.saveBook(sampleBook(title: '削除済み', isbn: '9784101000015'));
+    repo.deleteBook(deleted, at: DateTime.utc(2026, 5, 1));
+    repo.saveBook(sampleBook(title: '別の本', isbn: '9784167110062'));
+
+    expect(repo.titlesWithSameIsbn('9784101000015'), ['ハイフン付き', '10桁']);
+    expect(repo.titlesWithSameIsbn('４１０１００００１８'), ['ハイフン付き', '10桁'], reason: '全角でも同じ');
+    expect(repo.titlesWithSameIsbn('9784101000015', excludeId: hyphen), ['10桁']);
+    expect(repo.titlesWithSameIsbn('9784101000017'), isEmpty, reason: '正しい ISBN でなければ比べない');
+    expect(repo.titlesWithSameIsbn(''), isEmpty);
+    expect(repo.titlesWithSameIsbn(null), isEmpty);
   });
 
   test('すべてのデータの消去では、削除済みの印も含めて全テーブルが空になる', () {

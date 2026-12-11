@@ -69,6 +69,8 @@
   "progressInvalid": "0〜100の整数で入力してください。",
   "pageInvalid": "1以上の整数で入力してください。",
   "isbnInvalidWarning": "ISBNが正しくない可能性があります。このまま保存もできます。",
+  "duplicateIsbnTitle": "同じ ISBN の書籍があります",
+  "duplicateIsbnBody": "同じ ISBN の「{title}」がすでに登録されています。このまま保存しますか？",
   "isbnLookup": "ISBNから書籍情報を取得",
   "isbnLookupInvalid": "書籍情報を取得するには、正しいISBNを入力してください。",
   "coverSection": "書影",

@@ -69,6 +69,8 @@
   "progressInvalid": "Eine ganze Zahl von 0 bis 100 eingeben.",
   "pageInvalid": "Eine ganze Zahl ab 1 eingeben.",
   "isbnInvalidWarning": "Diese ISBN ist möglicherweise falsch. Speichern ist trotzdem möglich.",
+  "duplicateIsbnTitle": "Ein Buch mit dieser ISBN ist bereits vorhanden",
+  "duplicateIsbnBody": "„{title}“ hat bereits diese ISBN. Trotzdem speichern?",
   "isbnLookup": "Daten per ISBN abrufen",
   "isbnLookupInvalid": "Eine gültige ISBN eingeben, um Buchdaten abzurufen.",
   "coverSection": "Cover",

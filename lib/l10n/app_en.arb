@@ -75,6 +75,13 @@
   "progressInvalid": "Enter a whole number from 0 to 100.",
   "pageInvalid": "Enter a whole number of 1 or more.",
   "isbnInvalidWarning": "This ISBN may be incorrect. You can still save it.",
+  "duplicateIsbnTitle": "A book with this ISBN already exists",
+  "duplicateIsbnBody": "“{title}” already has this ISBN. Save anyway?",
+  "@duplicateIsbnBody": {
+    "placeholders": {
+      "title": {"type": "String"}
+    }
+  },
   "isbnLookup": "Fetch details from ISBN",
   "isbnLookupInvalid": "Enter a valid ISBN to fetch book details.",
   "coverSection": "Cover",

@@ -69,6 +69,8 @@
   "progressInvalid": "0부터 100 사이의 정수를 입력하세요.",
   "pageInvalid": "1 이상의 정수를 입력하세요.",
   "isbnInvalidWarning": "ISBN이 올바르지 않을 수 있어요. 그래도 저장할 수 있어요.",
+  "duplicateIsbnTitle": "같은 ISBN의 책이 있어요",
+  "duplicateIsbnBody": "‘{title}’이(가) 이미 같은 ISBN으로 등록되어 있어요. 그래도 저장할까요?",
   "isbnLookup": "ISBN으로 책 정보 가져오기",
   "isbnLookupInvalid": "책 정보를 가져오려면 올바른 ISBN을 입력하세요.",
   "coverSection": "표지",

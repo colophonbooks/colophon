@@ -69,6 +69,8 @@
   "progressInvalid": "Saisissez un nombre entier de 0 à 100.",
   "pageInvalid": "Saisissez un nombre entier supérieur ou égal à 1.",
   "isbnInvalidWarning": "Cet ISBN est peut-être incorrect. Vous pouvez tout de même l’enregistrer.",
+  "duplicateIsbnTitle": "Un livre avec cet ISBN existe déjà",
+  "duplicateIsbnBody": "« {title} » a déjà cet ISBN. Enregistrer quand même ?",
   "isbnLookup": "Récupérer les infos à partir de l’ISBN",
   "isbnLookupInvalid": "Saisissez un ISBN valide pour récupérer les infos du livre.",
   "coverSection": "Couverture",

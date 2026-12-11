@@ -208,6 +208,14 @@ class AppLocalizationsJa extends AppLocalizations {
   String get isbnInvalidWarning => 'ISBNが正しくない可能性があります。このまま保存もできます。';
 
   @override
+  String get duplicateIsbnTitle => '同じ ISBN の書籍があります';
+
+  @override
+  String duplicateIsbnBody(String title) {
+    return '同じ ISBN の「$title」がすでに登録されています。このまま保存しますか？';
+  }
+
+  @override
   String get isbnLookup => 'ISBNから書籍情報を取得';
 
   @override

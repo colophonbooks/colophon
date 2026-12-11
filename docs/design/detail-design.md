@@ -27,6 +27,7 @@
 | 1.12 | 2026-12-08 | Added the Stopped status (`ReadingStatus.stopped`, `hasProgress`; schema v5 with foreign keys off during migration ([4.3](#43-schema-migration)), status sort, status colors and icon ([5.12](#512-color-themes)), export format v2 and sync data format v2 ([5.16.2](#5162-sync-data-format))), exporting the notes of one book ([5.17](#517-exporting-the-notes-of-a-book)), Markdown export ([5.8](#58-export)), Goodreads and Booklog CSV import ([5.18](#518-goodreads-and-booklog-csv-import)), and a notice after updating from an earlier version that asks the user to update their other computers (`_SyncFormatNotice`). Updated the related files, classes, messages, constants, and tests |
 | 1.13 | 2026-12-08 | Updated the target version to 1.3.0 |
 | 1.14 | 2026-12-10 | Checked the Booklog CSV against a real export file and replaced "What is not confirmed for Booklog" with "What a real Booklog export showed" ([5.18](#518-goodreads-and-booklog-csv-import)). Changed the Japanese `importRatingNote` to "{source}の評価" and added a test in the real export's shape |
+| 1.15 | 2026-12-11 | Saving a book now asks for confirmation when another book has the same ISBN: added `_confirmDuplicateIsbn` and `BookRepository.titlesWithSameIsbn` ([5.2](#52-saving-a-book)). Updated the related messages, input validation, and tests |
 
 ## Contents
 
@@ -266,6 +267,7 @@ classDiagram
         +deleteTag(id, at)
         +existingUuids() Set~String~
         +existingIsbnKeys() Set~String~
+        +titlesWithSameIsbn(isbn, excludeId) List~String~
         +setNoteFavorite(noteUuid, favorite, at) bool
         +exportSyncSnapshot() SyncSnapshot
         +coverByHash(hash) SyncCover?
@@ -455,6 +457,7 @@ classDiagram
 | `deleteTag(id, {at})` | Updates `updated_at` of books with the tag, then deletes it (`book_tags` rows cascade) |
 | `existingUuids()` | Set of uuids of books that are not deleted (for import duplicate checks) |
 | `existingIsbnKeys()` | Set of ISBN matching keys of books that are not deleted |
+| `titlesWithSameIsbn(isbn, {excludeId})` | Titles of books that are not deleted and whose `isbnMatchKey` equals that of `isbn` (in id order), excluding the book `excludeId`. Empty if `isbn` is not a valid ISBN. Stored ISBNs are not written uniformly (with hyphens, 10 digits, and so on), so the rows are read without filtering in SQL and compared by the matching key |
 | `setNoteFavorite(noteUuid, favorite, {at})` | Toggles one note's favorite and saves immediately, updating `updated_at` of the note and its book. Returns false if the note does not exist or is deleted ([5.13](#513-favorite-notes)) |
 | `exportSyncSnapshot()` | Returns all data, deletion markers included, as sync data (`SyncSnapshot`), without cover contents. Fills in `cover_hash` for covers saved before v4 ([5.16.2](#5162-sync-data-format)) |
 | `coverByHash(hash)` | The cover (contents, MIME type, thumbnail) whose `cover_hash` matches, or null |
@@ -881,6 +884,7 @@ Steps of `BookEditScreen._save()` (the main part is `_saveBook()`):
 
 1. `_closeIfDeletedElsewhere()`: if the registered book was deleted on another computer through sync, tell the user, close the screen, and do not save ([5.16.13](#51613-interaction-with-screens)).
 2. `Form.validate()` ([6. Input validation](#6-input-validation)). Stop if invalid.
+   - `_confirmDuplicateIsbn()`: nothing to do if the ISBN matching key (`isbnMatchKey`) is the same as before editing (so a book that already shared its ISBN is not asked about on every save). Otherwise `BookRepository.titlesWithSameIsbn(ISBN, excludeId: the id of the book being edited)` looks for books with the same ISBN, and if there are any, `confirmDialog` (`duplicateIsbnTitle`, `duplicateIsbnBody` with the title of the earliest such book, button "Save"). Cancel → stop (the user keeps editing what they entered). The book may have been deleted while the dialog was open, so step 1 runs again afterwards.
 3. `_commitPendingTag()`: adds the text left in the tag field unless a tag with the same `tagKey` exists.
 4. Progress: the result of `int.tryParse` if it is 0–100, otherwise null (discards an out-of-range value left in the hidden field).
 5. Notes: every `_NoteDraft.toNote(now)` that is not `isEmpty` (`now` is `AppClock.now()`).
@@ -1898,6 +1902,7 @@ Column order assumed without a header row (`_booklogColumns`): `サービスID`,
 | SC-03 | Progress | Empty, or an integer 0–100 (non-digits cannot be typed) | `progressInvalid` |
 | SC-03 | Note page | Empty, or an integer ≥ 1 (non-digits cannot be typed) | `pageInvalid` |
 | SC-03 | ISBN | Empty, or a valid ISBN. Saving is allowed even if invalid (warning only) | `isbnInvalidWarning` (warning) |
+| SC-03 | ISBN (on saving) | Asks for confirmation if another book has the same ISBN (saving is allowed; for a registered book, only when the ISBN was changed) | `duplicateIsbnTitle`, `duplicateIsbnBody` (confirmation) |
 | SC-03 | Fetch from ISBN | Must be a valid ISBN | `isbnLookupInvalid` |
 | SC-06 | Tag name | Not empty, and not the same `tagKey` as another tag | `tagNameRequired`, `tagExists` |
 
@@ -1923,6 +1928,7 @@ Main messages (keys from `lib/l10n/app_en.arb`; English text shown).
 | `exportNotesEmpty` | Info | This book has no notes to export. | "Export notes" for a book without notes |
 | `exportNotesSaveFirstTitle` / `exportNotesSaveFirstBody` / `exportNotesSaveAndExport` | Confirmation | Save before exporting? / You have changes that have not been saved. Only saved content is exported. / Save and export | "Export notes" with unsaved changes |
 | `exportNotesCount` | Info | No notes selected / {count} notes will be exported | SC-13 |
+| `duplicateIsbnTitle` / `duplicateIsbnBody` | Confirmation | A book with this ISBN already exists / “{title}” already has this ISBN. Save anyway? | Saving on SC-03 when another book has the same ISBN |
 | `genericError` | Error | Something went wrong. | Unexpected error while saving |
 | `deleteBookConfirm` / `deleteNoteConfirm` / `deleteTagConfirm` / `importReplaceConfirm` / `unsavedBody` | Confirmation | Delete "…"? etc. | Before irreversible actions |
 | `askAddReadDateBody` | Confirmation | Add today ({date}) as a date you finished this book? | When the status changes to Finished |
@@ -2054,13 +2060,13 @@ Run with `flutter test` (271 tests as of 2026-10-15). Tests that use the databas
 | File | Target | Main checks |
 |---|---|---|
 | `test/isbn_test.dart` | `isbn.dart` | ISBN-10/13 validation, full-width digits and hyphens, X, matching key (null for invalid ISBNs) |
-| `test/repository_test.dart` | `BookRepository`, migration | Save and load, replacement of related data, deduplication, sort orders, deletion markers, revival, note IDs, tag management (including non-ASCII sameness), update time on tag changes, rollback of nested transactions, v1→v2, v2→v3, v3→v4 (cover SHA-256s filled in when sync data is built), and v4→v5 migrations (books, notes, finish dates, and tags kept; Stopped can be saved), status sort with Stopped, rejecting newer versions, favorite notes (saving, immediate toggle, deleted notes excluded) |
+| `test/repository_test.dart` | `BookRepository`, migration | Save and load, replacement of related data, deduplication, sort orders, deletion markers, revival, note IDs, tag management (including non-ASCII sameness), update time on tag changes, rollback of nested transactions, v1→v2, v2→v3, v3→v4 (cover SHA-256s filled in when sync data is built), and v4→v5 migrations (books, notes, finish dates, and tags kept; Stopped can be saved), status sort with Stopped, rejecting newer versions, favorite notes (saving, immediate toggle, deleted notes excluded), finding books with the same ISBN (hyphens, ISBN-10 and 13, full-width digits, deleted and excluded books) |
 | `test/search_test.dart` | `searchBooks` | Case and width insensitivity, multi-word AND (across book fields and notes), search fields, ISBN hyphens, note categories (including none), favorites (combined with categories), status, tags (AND, full-width), finish date range |
 | `test/backup_test.dart` | `backup.dart` | ZIP layout, ZIP and SQLite round trips preserving every field, rejecting invalid files and newer formats, normalizing invalid values, the Stopped status and progress in round trips, text format (Japanese, English, sequence numbers, ★ for favorites), layout of the text + covers ZIP, cover file name rules, replace and add rules, deletion markers and revival, imported books and notes getting the import time as their update time |
 | `test/cover_image_test.dart` | `cover_image.dart` | Reduction conditions (2000 px, 2 MB), reduction turned off, thumbnail size, TIFF conversion, non-image data |
 | `test/isbn_lookup_test.dart` | `isbn_lookup.dart` | Query order by prefix, parsing real responses (2026-10) from every source (National Diet Library, Open Library, Library of Congress, BnF, German National Library), splitting the statement of responsibility and catalog creator entries, source fallback (`MockClient`), distinguishing network errors from "not found", User-Agent |
 | `test/theme_test.dart` | `app_theme.dart` | Contrast ratios for every theme × brightness, Monochrome uses only grays, status colors distinguishable under color-vision simulation, no duplicate icons ([5.12](#512-color-themes)) |
-| `test/widget_test.dart` | Screens | First-launch language selection, adding a book with only a title and the required check, saving with leftover tag text and an out-of-range progress value, when progress % is shown (Reading and Stopped), Stopped between Reading and Finished in the status choices with progress kept, switching views, switching and saving color theme and brightness, remembering "Include covers" for export, toggling favorites on the edit screen and in search results, viewer mode (initial mode, no empty fields or editing controls, ★ does not toggle, save / discard / cancel when switching, returning to the viewer after saving, staying in edit mode on validation errors, dates with the year), discard confirmation for unsaved changes |
+| `test/widget_test.dart` | Screens | First-launch language selection, adding a book with only a title and the required check, saving with leftover tag text and an out-of-range progress value, when progress % is shown (Reading and Stopped), Stopped between Reading and Finished in the status choices with progress kept, switching views, switching and saving color theme and brightness, remembering "Include covers" for export, toggling favorites on the edit screen and in search results, viewer mode (initial mode, no empty fields or editing controls, ★ does not toggle, save / discard / cancel when switching, returning to the viewer after saving, staying in edit mode on validation errors, dates with the year), discard confirmation for unsaved changes, the same-ISBN confirmation on saving (Cancel keeps editing, "Save" adds the book, no dialog for a unique, empty or invalid ISBN, and for a registered book only when the ISBN was changed) |
 | `test/settings_test.dart` | `SettingsController` | Defaults, saving and reloading every setting, resetting everything (`resetAll`), starting with corrupted saved values |
 | `test/google_auth_test.dart` | `google_auth.dart` | PKCE (matches the RFC 7636 example, code verifier characters), authorization URL (only `drive.appdata`, PKCE and `state`), parsing the redirect (`state` mismatch, denial, no code), loopback listener (127.0.0.1 only, ignoring favicon etc., cancelling), exchanging and saving the code, email address unavailable, corrupted saved value, sign-out (deletes even when the request fails), saved format round trip, no client ID |
 | `test/sync_test.dart` | `sync_plan.dart`, `sync_snapshot.dart`, sync parts of `BookRepository` | Merge rules (newer wins, ties, order of deletion and edit, per-note decisions, reviving notes deleted with their book, tag spelling, needed covers), the three first-sync methods (combining by ISBN, books without or with invalid ISBNs), sync data format (round trip, deleted books carry no title etc., correcting invalid values, unreadable records, newer versions, the Stopped status and progress), sync between two devices (covers, note order, tags, finish dates, separate notes, deletion, replacing covers, notes that arrive while the edit screen is open, covers that have not arrived) |

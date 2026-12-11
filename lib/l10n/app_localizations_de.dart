@@ -211,6 +211,15 @@ class AppLocalizationsDe extends AppLocalizations {
       'Diese ISBN ist möglicherweise falsch. Speichern ist trotzdem möglich.';
 
   @override
+  String get duplicateIsbnTitle =>
+      'Ein Buch mit dieser ISBN ist bereits vorhanden';
+
+  @override
+  String duplicateIsbnBody(String title) {
+    return '„$title“ hat bereits diese ISBN. Trotzdem speichern?';
+  }
+
+  @override
   String get isbnLookup => 'Daten per ISBN abrufen';
 
   @override

@@ -410,6 +410,18 @@ class BookRepository {
           ?isbnMatchKey(r['isbn'] as String),
       };
 
+  /// ISBN が [isbn] と同じ書籍の書名（登録順）。ハイフンの有無や ISBN-10／13 の違いは問わない。
+  /// 削除した書籍と [excludeId] の書籍は除く。[isbn] が正しい ISBN でなければ空。
+  List<String> titlesWithSameIsbn(String? isbn, {int? excludeId}) {
+    final key = isbnMatchKey(isbn);
+    if (key == null) return const [];
+    return [
+      // 保存されている ISBN の表記はそろっていないため、SQL では絞らずに同一判定キーで比べる
+      for (final r in db.select('SELECT id, title, isbn FROM books WHERE isbn IS NOT NULL AND deleted_at IS NULL ORDER BY id'))
+        if (r['id'] != excludeId && isbnMatchKey(r['isbn'] as String) == key) r['title'] as String,
+    ];
+  }
+
   void _deleteUnusedTags() =>
       db.execute('DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM book_tags)');
 

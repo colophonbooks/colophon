@@ -69,6 +69,8 @@
   "progressInvalid": "Introduce un número entero del 0 al 100.",
   "pageInvalid": "Introduce un número entero igual o mayor que 1.",
   "isbnInvalidWarning": "Puede que este ISBN no sea correcto. Aun así, puedes guardarlo.",
+  "duplicateIsbnTitle": "Ya existe un libro con este ISBN",
+  "duplicateIsbnBody": "«{title}» ya tiene este ISBN. ¿Guardar de todos modos?",
   "isbnLookup": "Obtener datos a partir del ISBN",
   "isbnLookupInvalid": "Introduce un ISBN válido para obtener los datos del libro.",
   "coverSection": "Portada",

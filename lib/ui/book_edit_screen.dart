@@ -240,8 +240,8 @@ class _BookEditScreenState extends State<BookEditScreen> {
 
   /// 保存ボタン（Ctrl+S／⌘S）。登録済みの書籍は保存後にビューアへ戻り、新規登録は一覧へ戻る
   /// （新規は戻るべきビューアがなく、続けて別の本を登録しやすいため）。
-  void _save() {
-    if (!_saveBook()) return;
+  Future<void> _save() async {
+    if (!await _saveBook() || !mounted) return;
     showMessage(context, AppLocalizations.of(context).saved);
     if (_isNew) {
       _close();
@@ -251,9 +251,12 @@ class _BookEditScreenState extends State<BookEditScreen> {
   }
 
   /// 入力チェックをして保存する。画面は閉じない。保存できたら true。
-  bool _saveBook() {
+  Future<bool> _saveBook() async {
     if (_closeIfDeletedElsewhere()) return false;
     if (!_formKey.currentState!.validate()) return false;
+    if (!await _confirmDuplicateIsbn() || !mounted) return false;
+    // 確かめている間に、ほかのパソコンで削除されていることがある
+    if (_closeIfDeletedElsewhere()) return false;
     final l = AppLocalizations.of(context);
     final now = AppClock.now();
     _commitPendingTag();
@@ -295,6 +298,23 @@ class _BookEditScreenState extends State<BookEditScreen> {
     return true;
   }
 
+  /// 同じ ISBN の書籍がほかにあれば、保存してよいか確かめる。保存してよければ true。
+  /// 同じ本を2冊持っている・登録し直したいなど、重ねて登録したい場合もあるため止めはしない。
+  /// ISBN を変えていない登録済みの書籍では確かめない（保存のたびに聞かれないように）。
+  Future<bool> _confirmDuplicateIsbn() async {
+    final isbn = _isbn.text;
+    if (_original != null && isbnMatchKey(_original!.isbn) == isbnMatchKey(isbn)) return true;
+    final titles = context.read<BookRepository>().titlesWithSameIsbn(isbn, excludeId: _original?.id);
+    if (titles.isEmpty) return true;
+    final l = AppLocalizations.of(context);
+    return confirmDialog(
+      context,
+      title: l.duplicateIsbnTitle,
+      message: l.duplicateIsbnBody(titles.first),
+      confirmLabel: l.save,
+    );
+  }
+
   // ---------------------------------------------------------------------------
   // ビューアモード／編集モードの切り替え
   // ---------------------------------------------------------------------------
@@ -321,7 +341,7 @@ class _BookEditScreenState extends State<BookEditScreen> {
     );
     if (choice == null || !mounted) return;
     if (choice == _LeaveEdit.save) {
-      if (!_saveBook()) return;
+      if (!await _saveBook() || !mounted) return;
       showMessage(context, l.saved);
     } else {
       // 編集している間に同期で変わっていることがあるので、最新の内容で表示し直す
@@ -341,7 +361,7 @@ class _BookEditScreenState extends State<BookEditScreen> {
         message: l.exportNotesSaveFirstBody,
         confirmLabel: l.exportNotesSaveAndExport,
       );
-      if (!save || !mounted || !_saveBook()) return;
+      if (!save || !mounted || !await _saveBook() || !mounted) return;
       setState(() {}); // 保存で「未保存の変更なし」になったことを画面に反映する
     }
     if (_closeIfDeletedElsewhere()) return;
