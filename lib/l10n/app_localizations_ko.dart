@@ -121,6 +121,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get statusReading => '읽는 중';
 
   @override
+  String get statusStopped => '중단';
+
+  @override
   String get statusFinished => '완독';
 
   @override
@@ -203,6 +206,110 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get isbnInvalidWarning => 'ISBN이 올바르지 않을 수 있어요. 그래도 저장할 수 있어요.';
+
+  @override
+  String get duplicateIsbnTitle => '같은 ISBN의 책이 있어요';
+
+  @override
+  String duplicateIsbnBody(String title) {
+    return '‘$title’이(가) 이미 같은 ISBN으로 등록되어 있어요. 그래도 저장할까요?';
+  }
+
+  @override
+  String get selectionCancel => '선택 취소';
+
+  @override
+  String selectionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count권 선택됨',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get selectAll => '모두 선택';
+
+  @override
+  String get editTags => '태그 편집';
+
+  @override
+  String bulkTagsTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count권의 태그 편집',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get bulkTagsInputHint => '태그를 검색하거나 새 태그를 입력하고 Enter를 누르세요';
+
+  @override
+  String bulkTagsCreate(String tag) {
+    return '‘$tag’ 태그를 새로 추가';
+  }
+
+  @override
+  String bulkTagsHolders(int count, int total) {
+    return '$total권 중 $count권에 있음';
+  }
+
+  @override
+  String get bulkTagsNoTags => '아직 태그가 없어요. 위 칸에 입력하고 Enter를 누르면 만들 수 있어요.';
+
+  @override
+  String get bulkTagsNoChange => '변경 사항 없음';
+
+  @override
+  String bulkTagsWillAdd(String tag, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count권에 ‘$tag’ 추가',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bulkTagsWillRemove(String tag, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count권에서 ‘$tag’ 제거',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bulkTagsDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count권의 태그를 변경했어요.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get undo => '실행 취소';
+
+  @override
+  String get apply => '적용';
+
+  @override
+  String get dailyPassageTitle => '오늘의 한 구절';
+
+  @override
+  String get dailyPassageNext => '다른 구절';
+
+  @override
+  String get dailyPassageOpenBook => '책 열기';
+
+  @override
+  String get dailyPassageHide => '오늘은 닫기';
 
   @override
   String get isbnLookup => 'ISBN으로 책 정보 가져오기';
@@ -474,6 +581,66 @@ class AppLocalizationsKo extends AppLocalizations {
   String get exportEmpty => '내보낼 책이 없어요.';
 
   @override
+  String get exportNotes => '노트 내보내기';
+
+  @override
+  String get exportNotesFavoritesOnly => '★(즐겨찾기) 노트만';
+
+  @override
+  String exportNotesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '노트 $count개를 내보내요',
+      zero: '선택한 노트가 없어요',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get exportNotesAction => '내보내기';
+
+  @override
+  String get exportNotesEmpty => '이 책에는 내보낼 노트가 없어요.';
+
+  @override
+  String get exportNotesSaveFirstTitle => '저장하고 내보낼까요?';
+
+  @override
+  String get exportNotesSaveFirstBody => '저장하지 않은 변경 사항이 있어요. 저장된 내용만 내보내요.';
+
+  @override
+  String get exportNotesSaveAndExport => '저장하고 내보내기';
+
+  @override
+  String get exportMarkdown => 'Markdown (책마다 파일 1개)';
+
+  @override
+  String get exportMarkdownDesc =>
+      'Obsidian 같은 노트 앱에서 읽는 형식이에요. 표지와 함께 ZIP으로 저장해요. 다시 가져올 수는 없어요.';
+
+  @override
+  String importFoundCsv(int count, String source) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$source CSV에서 책 $count권을 찾았어요.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get importCsvUnknown => '이 CSV는 Goodreads 형식도 Booklog 형식도 아니에요.';
+
+  @override
+  String importRatingNote(String source, int rating) {
+    return '$source 평점: ★$rating';
+  }
+
+  @override
+  String get sourceBooklog => 'Booklog';
+
+  @override
   String get importTitle => '가져오기';
 
   @override
@@ -554,6 +721,12 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get settingsAutoResizeDesc =>
       '2000 px 또는 2 MB를 넘는 이미지는 추가할 때 긴 변 기준 2000 px로 줄여요.';
+
+  @override
+  String get settingsDailyPassage => '오늘의 한 구절 표시';
+
+  @override
+  String get settingsDailyPassageDesc => '즐겨찾기(★)한 노트 중 하나를 매일 책 목록 위에 보여 줘요.';
 
   @override
   String get settingsAppearance => '화면';
@@ -770,6 +943,13 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get syncErrorNewerFormat =>
       '더 새로운 버전의 Colophon으로 동기화된 데이터입니다. 앱을 업데이트하세요.';
+
+  @override
+  String get syncFormatNoticeTitle => '다른 컴퓨터도 업데이트하세요';
+
+  @override
+  String get syncFormatNoticeBody =>
+      '이 버전부터 읽기 상태에 ‘중단’이 추가되고 동기화 데이터 형식이 새로워졌습니다. 동기화하는 다른 컴퓨터의 Colophon도 1.4.0 이상으로 업데이트하세요. 업데이트하기 전까지 그 컴퓨터에서는 동기화가 중지됩니다(데이터는 삭제되지 않습니다).';
 
   @override
   String get syncErrorRemoteCorrupt =>

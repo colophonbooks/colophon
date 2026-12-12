@@ -121,6 +121,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get statusReading => 'Reading';
 
   @override
+  String get statusStopped => 'Stopped';
+
+  @override
   String get statusFinished => 'Finished';
 
   @override
@@ -204,6 +207,117 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get isbnInvalidWarning =>
       'This ISBN may be incorrect. You can still save it.';
+
+  @override
+  String get duplicateIsbnTitle => 'A book with this ISBN already exists';
+
+  @override
+  String duplicateIsbnBody(String title) {
+    return '“$title” already has this ISBN. Save anyway?';
+  }
+
+  @override
+  String get selectionCancel => 'Cancel selection';
+
+  @override
+  String selectionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count books selected',
+      one: '1 book selected',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get selectAll => 'Select all';
+
+  @override
+  String get editTags => 'Edit tags';
+
+  @override
+  String bulkTagsTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Edit tags of $count books',
+      one: 'Edit tags of 1 book',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get bulkTagsInputHint =>
+      'Filter tags, or type a new tag and press Enter';
+
+  @override
+  String bulkTagsCreate(String tag) {
+    return 'Add “$tag” as a new tag';
+  }
+
+  @override
+  String bulkTagsHolders(int count, int total) {
+    return 'On $count of $total selected';
+  }
+
+  @override
+  String get bulkTagsNoTags =>
+      'No tags yet. Type one above and press Enter to create it.';
+
+  @override
+  String get bulkTagsNoChange => 'No changes';
+
+  @override
+  String bulkTagsWillAdd(String tag, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Add “$tag” to $count books',
+      one: 'Add “$tag” to 1 book',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bulkTagsWillRemove(String tag, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Remove “$tag” from $count books',
+      one: 'Remove “$tag” from 1 book',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bulkTagsDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Changed the tags of $count books.',
+      one: 'Changed the tags of 1 book.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get undo => 'Undo';
+
+  @override
+  String get apply => 'Apply';
+
+  @override
+  String get dailyPassageTitle => 'Passage of the day';
+
+  @override
+  String get dailyPassageNext => 'Another passage';
+
+  @override
+  String get dailyPassageOpenBook => 'Open book';
+
+  @override
+  String get dailyPassageHide => 'Hide for today';
 
   @override
   String get isbnLookup => 'Fetch details from ISBN';
@@ -480,6 +594,70 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exportEmpty => 'There are no books to export.';
 
   @override
+  String get exportNotes => 'Export notes';
+
+  @override
+  String get exportNotesFavoritesOnly => 'Only ★ (favorite) notes';
+
+  @override
+  String exportNotesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count notes will be exported',
+      one: '1 note will be exported',
+      zero: 'No notes selected',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get exportNotesAction => 'Export';
+
+  @override
+  String get exportNotesEmpty => 'This book has no notes to export.';
+
+  @override
+  String get exportNotesSaveFirstTitle => 'Save before exporting?';
+
+  @override
+  String get exportNotesSaveFirstBody =>
+      'You have changes that have not been saved. Only saved content is exported.';
+
+  @override
+  String get exportNotesSaveAndExport => 'Save and export';
+
+  @override
+  String get exportMarkdown => 'Markdown (one file per book)';
+
+  @override
+  String get exportMarkdownDesc =>
+      'For note apps such as Obsidian. Saved as a ZIP with covers. Cannot be imported back.';
+
+  @override
+  String importFoundCsv(int count, String source) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count books were found in the $source CSV.',
+      one: '1 book was found in the $source CSV.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get importCsvUnknown =>
+      'This CSV is in neither the Goodreads nor the Booklog format.';
+
+  @override
+  String importRatingNote(String source, int rating) {
+    return '$source rating: ★$rating';
+  }
+
+  @override
+  String get sourceBooklog => 'Booklog';
+
+  @override
   String get importTitle => 'Import';
 
   @override
@@ -564,6 +742,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsAutoResizeDesc =>
       'Images over 2000 px or 2 MB are reduced to 2000 px on the long side when added.';
+
+  @override
+  String get settingsDailyPassage => 'Show the passage of the day';
+
+  @override
+  String get settingsDailyPassageDesc =>
+      'Shows one of your favorite (★) notes above the library each day.';
 
   @override
   String get settingsAppearance => 'Appearance';
@@ -789,6 +974,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get syncErrorNewerFormat =>
       'This data was synced by a newer version of Colophon. Please update the app.';
+
+  @override
+  String get syncFormatNoticeTitle => 'Update your other computers too';
+
+  @override
+  String get syncFormatNoticeBody =>
+      'This version adds the reading status “Stopped” and a new sync data format. Please update Colophon to 1.4.0 or later on the other computers you sync with. Until then, syncing stops on those computers (no data is lost).';
 
   @override
   String get syncErrorRemoteCorrupt =>

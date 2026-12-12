@@ -20,7 +20,8 @@ enum BookSort {
 }
 
 /// ステータスの並び順（未設定から読了へ）を表す SQL の式。
-const _statusRank = "CASE b.status WHEN 'unset' THEN 0 WHEN 'unread' THEN 1 WHEN 'reading' THEN 2 ELSE 3 END";
+const _statusRank =
+    "CASE b.status WHEN 'unset' THEN 0 WHEN 'unread' THEN 1 WHEN 'reading' THEN 2 WHEN 'stopped' THEN 3 ELSE 4 END";
 
 /// 書籍データの読み書き。sqlite3 は同期APIなので、各メソッドも同期で完結する。
 ///
@@ -57,20 +58,20 @@ class BookRepository {
       db.select('SELECT COUNT(*) AS c FROM books WHERE deleted_at IS NULL').first['c'] as int;
 
   List<BookSummary> listSummaries({BookSort sort = BookSort.recent}) {
-    // 読書中は読んだ割合（未入力は 0%）、読了は最後の読了日（ない本はその中の最後）で並べ、
+    // 読書中・中断は読んだ割合（未入力は 0%）、読了は最後の読了日（ない本はその中の最後）で並べ、
     // 残りは書籍名順にする
     final order = switch (sort) {
       BookSort.recent => 'b.created_at DESC, b.id DESC',
       BookSort.title => 'b.title COLLATE NOCASE ASC, b.id ASC',
       BookSort.statusAscending => '''
         $_statusRank ASC,
-        CASE WHEN b.status = 'reading' THEN COALESCE(b.progress, 0) END ASC,
+        CASE WHEN b.status IN ('reading', 'stopped') THEN COALESCE(b.progress, 0) END ASC,
         CASE WHEN b.status = 'finished' THEN last_read IS NULL END ASC,
         CASE WHEN b.status = 'finished' THEN last_read END ASC,
         b.title COLLATE NOCASE ASC, b.id ASC''',
       BookSort.statusDescending => '''
         $_statusRank DESC,
-        CASE WHEN b.status = 'reading' THEN COALESCE(b.progress, 0) END DESC,
+        CASE WHEN b.status IN ('reading', 'stopped') THEN COALESCE(b.progress, 0) END DESC,
         CASE WHEN b.status = 'finished' THEN last_read IS NULL END ASC,
         CASE WHEN b.status = 'finished' THEN last_read END DESC,
         b.title COLLATE NOCASE ASC, b.id ASC''',
@@ -393,6 +394,63 @@ class BookRepository {
         _changed();
       });
 
+  /// 本文のあるお気に入りのノート（今日の一節の候補）。ノートの uuid の順。
+  /// 削除済みのノートと、削除済みの書籍のノートは含めない。
+  List<FavoriteNote> favoriteNotes() => [
+        for (final r in db.select('''
+          SELECT n.uuid, n.category, n.page, n.body, n.created_at, n.updated_at,
+                 b.id AS book_id, b.title, b.author
+          FROM notes n JOIN books b ON b.id = n.book_id
+          WHERE n.favorite = 1 AND n.deleted_at IS NULL AND b.deleted_at IS NULL
+          ORDER BY n.uuid
+        '''))
+          if ((r['body'] as String).trim().isNotEmpty)
+            FavoriteNote(
+              bookId: r['book_id'] as int,
+              title: r['title'] as String,
+              author: r['author'] as String?,
+              note: Note(
+                uuid: r['uuid'] as String,
+                category: NoteCategory.fromCode(r['category'] as String?),
+                page: r['page'] as int?,
+                body: r['body'] as String,
+                favorite: true,
+                createdAt: DateTime.parse(r['created_at'] as String),
+                updatedAt: DateTime.parse(r['updated_at'] as String),
+              ),
+            ),
+      ];
+
+  /// 書籍ごとのタグ（タグ名の順）。削除済みの書籍・存在しない書籍は含めない。
+  Map<int, List<String>> tagsOfBooks(Iterable<int> ids) {
+    final wanted = ids.toSet();
+    if (wanted.isEmpty) return {};
+    final alive = {
+      for (final r in db.select('SELECT id FROM books WHERE deleted_at IS NULL'))
+        if (wanted.contains(r['id'])) r['id'] as int,
+    };
+    final tags = _tagsByBook();
+    return {for (final id in alive) id: tags[id] ?? const []};
+  }
+
+  /// 書籍のタグを、渡された内容に置き換える（一括タグ編集と、その取り消し）。
+  /// タグは書籍の属性として同期するため、置き換えた書籍の更新日時を [at] にする。
+  /// 削除済み・存在しない書籍は飛ばす。置き換えた書籍の数を返す。
+  int replaceTags(Map<int, List<String>> tagsByBook, {DateTime? at}) => transaction(() {
+        final ts = _ts(at ?? AppClock.now());
+        var count = 0;
+        for (final MapEntry(key: id, value: tags) in tagsByBook.entries) {
+          db.execute('UPDATE books SET updated_at = ? WHERE id = ? AND deleted_at IS NULL', [ts, id]);
+          if (db.updatedRows == 0) continue;
+          db.execute('DELETE FROM book_tags WHERE book_id = ?', [id]);
+          _addTags(id, tags);
+          count++;
+        }
+        _deleteUnusedTags();
+        _changed();
+        return count;
+      });
+
   void _touchBooksWithTag(int tagId, DateTime? at) => db.execute('''
         UPDATE books SET updated_at = ?
         WHERE id IN (SELECT book_id FROM book_tags WHERE tag_id = ?)
@@ -408,6 +466,18 @@ class BookRepository {
             'SELECT isbn FROM books WHERE isbn IS NOT NULL AND deleted_at IS NULL'))
           ?isbnMatchKey(r['isbn'] as String),
       };
+
+  /// ISBN が [isbn] と同じ書籍の書名（登録順）。ハイフンの有無や ISBN-10／13 の違いは問わない。
+  /// 削除した書籍と [excludeId] の書籍は除く。[isbn] が正しい ISBN でなければ空。
+  List<String> titlesWithSameIsbn(String? isbn, {int? excludeId}) {
+    final key = isbnMatchKey(isbn);
+    if (key == null) return const [];
+    return [
+      // 保存されている ISBN の表記はそろっていないため、SQL では絞らずに同一判定キーで比べる
+      for (final r in db.select('SELECT id, title, isbn FROM books WHERE isbn IS NOT NULL AND deleted_at IS NULL ORDER BY id'))
+        if (r['id'] != excludeId && isbnMatchKey(r['isbn'] as String) == key) r['title'] as String,
+    ];
+  }
 
   void _deleteUnusedTags() =>
       db.execute('DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM book_tags)');

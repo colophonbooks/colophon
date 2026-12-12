@@ -104,15 +104,43 @@ void main() {
     expect(book.tags, ['入力途中']);
   });
 
-  testWidgets('読書中の進捗%は入力されているときだけ一覧に表示する', (tester) async {
+  testWidgets('読書中・中断の進捗%は入力されているときだけ一覧に表示する', (tester) async {
     repo.saveBook(sampleBook(title: '進捗あり', status: ReadingStatus.reading, progress: 40));
     repo.saveBook(sampleBook(title: '進捗なし', status: ReadingStatus.reading));
+    repo.saveBook(sampleBook(title: '中断本', status: ReadingStatus.stopped, progress: 30));
     repo.saveBook(sampleBook(title: '読了本', status: ReadingStatus.finished, progress: 80));
     await pumpApp(tester, language: 'ja');
 
     expect(find.text('読書中 40%'), findsOneWidget);
     expect(find.text('読書中'), findsOneWidget);
-    expect(find.text('読了'), findsOneWidget, reason: '読書中以外では保持している%を表示しない');
+    expect(find.text('中断 30%'), findsOneWidget);
+    expect(find.text('読了'), findsOneWidget, reason: '読書中・中断以外では保持している%を表示しない');
+  });
+
+  testWidgets('ステータスの選択肢は「読書中」と「読了」の間に「中断」があり、中断でも読んだ割合を入力して残せる', (tester) async {
+    repo.saveBook(sampleBook(title: '途中まで読んだ本', status: ReadingStatus.reading, progress: 40));
+    await pumpApp(tester, language: 'ja');
+    await tester.tap(find.text('途中まで読んだ本'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('読書中'));
+    await tester.pumpAndSettle();
+    final labels = ['未設定', '未読', '読書中', '中断', '読了'];
+    final tops = [for (final s in labels) tester.getTopLeft(find.text(s).last).dy];
+    expect(tops, orderedEquals([...tops]..sort()), reason: '上から ${labels.join('→')} の順');
+    await tester.tap(find.text('中断').last);
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(TextFormField, '読んだ割合（%）'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextFormField, '読んだ割合（%）'), '35');
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+
+    final book = repo.getAllBooks().single;
+    expect(book.status, ReadingStatus.stopped);
+    expect(book.progress, 35);
   });
 
   testWidgets('書籍名の一覧と書影の一覧を切り替えられる', (tester) async {
@@ -213,6 +241,86 @@ void main() {
 
     expect(repo.getAllBooks().single.notes.single.favorite, isTrue);
     expect(find.byTooltip('お気に入りから外す'), findsOneWidget);
+  });
+
+  group('同じ ISBN の書籍の確認', () {
+    Future<void> addBook(WidgetTester tester, {required String title, required String isbn}) async {
+      await tester.tap(find.text('書籍を追加'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextFormField, '書籍名 *'), title);
+      await tester.enterText(find.widgetWithText(TextFormField, 'ISBN'), isbn);
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+    }
+
+    const dialogTitle = '同じ ISBN の書籍があります';
+
+    testWidgets('新しく登録する書籍の ISBN が登録済みなら知らせ、「キャンセル」なら保存せず編集を続ける', (tester) async {
+      repo.saveBook(sampleBook(title: '登録済みの本', isbn: '9784101000015'));
+      await pumpApp(tester, language: 'ja');
+      await addBook(tester, title: '新しい本', isbn: '978-4-10-100001-5');
+
+      expect(find.text(dialogTitle), findsOneWidget, reason: 'ハイフンの有無は問わない');
+      expect(find.text('同じ ISBN の「登録済みの本」がすでに登録されています。このまま保存しますか？'), findsOneWidget);
+      await tester.tap(find.text('キャンセル'));
+      await tester.pumpAndSettle();
+
+      expect(repo.countBooks(), 1);
+      expect(find.text('書籍の登録'), findsOneWidget, reason: '入力した内容のまま編集を続けられる');
+      expect(find.widgetWithText(TextFormField, '新しい本'), findsOneWidget);
+    });
+
+    testWidgets('確認で「保存」を選べば、同じ ISBN でも登録できる', (tester) async {
+      repo.saveBook(sampleBook(title: '登録済みの本', isbn: '9784101000015'));
+      await pumpApp(tester, language: 'ja');
+      await addBook(tester, title: '2冊目', isbn: '4101000018');
+
+      expect(find.text(dialogTitle), findsOneWidget, reason: 'ISBN-10 と ISBN-13 の違いも問わない');
+      await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('保存')));
+      await tester.pumpAndSettle();
+
+      expect(repo.countBooks(), 2);
+      expect(find.text('2冊目'), findsOneWidget, reason: '一覧に戻っている');
+    });
+
+    testWidgets('ISBN が重ならない・空・正しくないときは確かめずに保存する', (tester) async {
+      repo.saveBook(sampleBook(title: '登録済みの本', isbn: '9784101000015'));
+      await pumpApp(tester, language: 'ja');
+      await addBook(tester, title: '別の本', isbn: '9784167110062');
+      await addBook(tester, title: 'ISBN なし', isbn: '');
+      await addBook(tester, title: '桁の違う ISBN', isbn: '978410100001');
+
+      expect(find.text(dialogTitle), findsNothing);
+      expect(repo.countBooks(), 4);
+    });
+
+    testWidgets('登録済みの書籍は、ISBN を変えたときだけ確かめる', (tester) async {
+      repo.saveBook(sampleBook(title: '1冊目', isbn: '9784101000015'));
+      repo.saveBook(sampleBook(title: '2冊目', isbn: '9784101000015'));
+      repo.saveBook(sampleBook(title: '3冊目', isbn: '9784167110062'));
+      await pumpApp(tester, language: 'ja');
+
+      Future<void> edit(String title, {String? isbn}) async {
+        await tester.tap(find.text(title));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('編集'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.widgetWithText(TextFormField, '書籍名 *'), '$title（直した）');
+        if (isbn != null) await tester.enterText(find.widgetWithText(TextFormField, 'ISBN'), isbn);
+        await tester.tap(find.text('保存'));
+        await tester.pumpAndSettle();
+      }
+
+      await edit('2冊目');
+      expect(find.text(dialogTitle), findsNothing, reason: 'もともと重なっている ISBN のままなら、保存のたびに聞かない');
+      expect(find.text('2冊目（直した）'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      await edit('3冊目', isbn: '978-4-10-100001-5');
+      expect(find.text(dialogTitle), findsOneWidget);
+      expect(find.textContaining('「1冊目」'), findsOneWidget, reason: '自分自身は含めず、最初に登録した書籍を挙げる');
+    });
   });
 
   group('ビューアモード', () {
@@ -423,11 +531,29 @@ void main() {
     });
   });
 
+  testWidgets('書籍名の欄を押しただけなら、戻るときに確認を出さずに一覧へ戻る', (tester) async {
+    repo.saveBook(sampleBook(title: '草枕'));
+    await pumpApp(tester, language: 'ja');
+    await tester.tap(find.text('草枕'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(TextFormField, '草枕'));
+    await tester.pump();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
+    expect(find.text('変更を破棄しますか？'), findsNothing);
+    expect(find.text('草枕'), findsOneWidget, reason: '一覧に戻った');
+  });
+
   testWidgets('保存せずに戻ろうとすると破棄の確認を出す', (tester) async {
     await pumpApp(tester, language: 'ja');
     await tester.tap(find.text('書籍を追加'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextFormField, '書籍名 *'), '途中まで');
+    await tester.pump(); // 入力で「保存していない変更」になったことを画面に反映させる
     // 端末の「戻る」操作（Android の戻るボタン、Esc キー等）と同じ経路で戻る
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();

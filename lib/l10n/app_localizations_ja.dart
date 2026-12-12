@@ -121,6 +121,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get statusReading => '読書中';
 
   @override
+  String get statusStopped => '中断';
+
+  @override
   String get statusFinished => '読了';
 
   @override
@@ -203,6 +206,110 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get isbnInvalidWarning => 'ISBNが正しくない可能性があります。このまま保存もできます。';
+
+  @override
+  String get duplicateIsbnTitle => '同じ ISBN の書籍があります';
+
+  @override
+  String duplicateIsbnBody(String title) {
+    return '同じ ISBN の「$title」がすでに登録されています。このまま保存しますか？';
+  }
+
+  @override
+  String get selectionCancel => '選択をやめる';
+
+  @override
+  String selectionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count冊を選択中',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get selectAll => 'すべて選択';
+
+  @override
+  String get editTags => 'タグを編集';
+
+  @override
+  String bulkTagsTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count冊のタグを編集',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get bulkTagsInputHint => 'タグを絞り込む・新しいタグを入力して Enter';
+
+  @override
+  String bulkTagsCreate(String tag) {
+    return '「$tag」を新しいタグとして付ける';
+  }
+
+  @override
+  String bulkTagsHolders(int count, int total) {
+    return '$total冊中$count冊に付いている';
+  }
+
+  @override
+  String get bulkTagsNoTags => 'タグはまだありません。上の欄に入力して Enter で作れます。';
+
+  @override
+  String get bulkTagsNoChange => '変更はありません';
+
+  @override
+  String bulkTagsWillAdd(String tag, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '「$tag」を$count冊に付ける',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bulkTagsWillRemove(String tag, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '「$tag」を$count冊から外す',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bulkTagsDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count冊のタグを変更しました。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get undo => '元に戻す';
+
+  @override
+  String get apply => '適用';
+
+  @override
+  String get dailyPassageTitle => '今日の一節';
+
+  @override
+  String get dailyPassageNext => 'ほかの一節';
+
+  @override
+  String get dailyPassageOpenBook => '本を開く';
+
+  @override
+  String get dailyPassageHide => '今日は閉じる';
 
   @override
   String get isbnLookup => 'ISBNから書籍情報を取得';
@@ -474,6 +581,66 @@ class AppLocalizationsJa extends AppLocalizations {
   String get exportEmpty => 'エクスポートする書籍がありません。';
 
   @override
+  String get exportNotes => 'ノートを書き出す';
+
+  @override
+  String get exportNotesFavoritesOnly => '★付き（お気に入り）のノートだけ';
+
+  @override
+  String exportNotesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count件のノートを書き出します',
+      zero: '書き出すノートが選ばれていません',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get exportNotesAction => '書き出す';
+
+  @override
+  String get exportNotesEmpty => 'この書籍には書き出すノートがありません。';
+
+  @override
+  String get exportNotesSaveFirstTitle => '保存してから書き出しますか？';
+
+  @override
+  String get exportNotesSaveFirstBody => '保存していない変更があります。書き出すのは保存した内容です。';
+
+  @override
+  String get exportNotesSaveAndExport => '保存して書き出す';
+
+  @override
+  String get exportMarkdown => 'Markdown（1冊1ファイル）';
+
+  @override
+  String get exportMarkdownDesc =>
+      'ノートアプリ（Obsidian など）で読める形式です。書影も含めて ZIP で保存します。インポートには使えません。';
+
+  @override
+  String importFoundCsv(int count, String source) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$source の CSV に$count冊の書籍が見つかりました。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get importCsvUnknown => 'この CSV は Goodreads・ブクログのどちらの形式でもありません。';
+
+  @override
+  String importRatingNote(String source, int rating) {
+    return '$sourceの評価：★$rating';
+  }
+
+  @override
+  String get sourceBooklog => 'ブクログ';
+
+  @override
   String get importTitle => 'インポート';
 
   @override
@@ -554,6 +721,12 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get settingsAutoResizeDesc =>
       '登録時に、2000pxまたは2MBを超える画像を長辺2000pxに縮小します。';
+
+  @override
+  String get settingsDailyPassage => '今日の一節を表示する';
+
+  @override
+  String get settingsDailyPassageDesc => 'お気に入り（★）のノートから、毎日1件を書籍一覧の上に表示します。';
 
   @override
   String get settingsAppearance => '表示';
@@ -769,6 +942,13 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get syncErrorNewerFormat =>
       '新しいバージョンの Colophon で同期されたデータです。アプリを最新版に更新してください。';
+
+  @override
+  String get syncFormatNoticeTitle => 'ほかのパソコンも更新してください';
+
+  @override
+  String get syncFormatNoticeBody =>
+      'このバージョンから、読書ステータスに「中断」が加わり、同期データの形式が新しくなりました。同期しているほかのパソコンも、Colophon 1.4.0 以降に更新してください。更新するまで、そのパソコンでは同期が止まります（データは消えません）。';
 
   @override
   String get syncErrorRemoteCorrupt => 'Google ドライブの同期データが壊れているため、同期を中止しました。';

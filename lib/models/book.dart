@@ -9,10 +9,15 @@ enum ReadingStatus {
   unset('unset'),
   unread('unread'),
   reading('reading'),
+  /// 途中で読むのをやめた。読書中と同じく、どこまで読んだかの割合を残せる。
+  stopped('stopped'),
   finished('finished');
 
   const ReadingStatus(this.code);
   final String code;
+
+  /// どこまで読んだかの割合（%）を持つステータスか。
+  bool get hasProgress => this == reading || this == stopped;
 
   static ReadingStatus fromCode(String? code) =>
       values.firstWhere((s) => s.code == code, orElse: () => ReadingStatus.unset);
@@ -232,4 +237,14 @@ class TagUsage {
   final int id;
   final String name;
   final int bookCount;
+}
+
+/// お気に入りのノートと、その書籍の書名・著者（今日の一節の候補）。
+class FavoriteNote {
+  const FavoriteNote({required this.bookId, required this.title, required this.author, required this.note});
+
+  final int bookId;
+  final String title;
+  final String? author;
+  final Note note;
 }

@@ -1,7 +1,7 @@
 import 'package:sqlite3/sqlite3.dart';
 
 /// DBスキーマのバージョン。テーブル構成を変えたら上げ、[_migrations] に手順を追加する。
-const int schemaVersion = 4;
+const int schemaVersion = 5;
 
 /// 初版のスキーマ。以降の変更は [_migrations] に追記する（既存の文は書き換えない）。
 const _schemaV1 = [
@@ -86,13 +86,52 @@ const _schemaV4 = [
   'ALTER TABLE books ADD COLUMN cover_hash TEXT',
 ];
 
+const _bookColumns = 'id, uuid, title, author, translator, supervisor, publisher, isbn, edition, status, '
+    'progress, cover, cover_type, thumbnail, created_at, updated_at, deleted_at, cover_hash';
+
+/// v5: ステータスに「中断」（stopped）を加える。
+/// SQLite は既存の CHECK 制約を書き換えられないため、新しい表へ写して入れ替える
+/// （SQLite 公式の「その他の表の変更」の手順。外部キーは [migrate] で止めておく）。
+const _schemaV5 = [
+  '''
+  CREATE TABLE books_v5 (
+    id          INTEGER PRIMARY KEY,
+    uuid        TEXT NOT NULL UNIQUE,
+    title       TEXT NOT NULL,
+    author      TEXT,
+    translator  TEXT,
+    supervisor  TEXT,
+    publisher   TEXT,
+    isbn        TEXT,
+    edition     TEXT,
+    status      TEXT NOT NULL DEFAULT 'unset'
+                CHECK (status IN ('unset', 'unread', 'reading', 'stopped', 'finished')),
+    progress    INTEGER CHECK (progress BETWEEN 0 AND 100),
+    cover       BLOB,
+    cover_type  TEXT,
+    thumbnail   BLOB,
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL,
+    deleted_at  TEXT,
+    cover_hash  TEXT
+  )''',
+  'INSERT INTO books_v5 ($_bookColumns) SELECT $_bookColumns FROM books',
+  'DROP TABLE books',
+  'ALTER TABLE books_v5 RENAME TO books',
+];
+
 /// バージョン N へ上げる手順。キー N の文を実行すると user_version = N になる。
 const Map<int, List<String>> _migrations = {
   1: _schemaV1,
   2: _schemaV2,
   3: _schemaV3,
   4: _schemaV4,
+  5: _schemaV5,
 };
+
+/// ステータス「中断」（同期データ形式 2）を使うようになったスキーマの版。
+/// これより前の版の本棚を開いて移行したら、同期しているほかのパソコンの更新を促す。
+const schemaWithSyncFormat2 = 5;
 
 /// 新しいアプリで作られたDBを古いアプリで開こうとしたときの例外。
 class NewerSchemaException implements Exception {
@@ -120,17 +159,26 @@ int readSchemaVersion(Database db) =>
 void migrate(Database db, {int target = schemaVersion}) {
   final current = readSchemaVersion(db);
   if (current > schemaVersion) throw NewerSchemaException(current);
-  for (var v = current + 1; v <= target; v++) {
-    db.execute('BEGIN');
-    try {
-      for (final sql in _migrations[v]!) {
-        db.execute(sql);
+  if (current >= target) return;
+  // 表を入れ替える移行（v5）では古い表を DROP する。外部キーが有効なままだと、DROP に伴う削除が
+  // ノート・読了日・タグの付け方へ連鎖して消えてしまう。トランザクションの中では切り替えられないため、先に止める
+  final foreignKeys = db.select('PRAGMA foreign_keys').first.columnAt(0) as int;
+  db.execute('PRAGMA foreign_keys = OFF');
+  try {
+    for (var v = current + 1; v <= target; v++) {
+      db.execute('BEGIN');
+      try {
+        for (final sql in _migrations[v]!) {
+          db.execute(sql);
+        }
+        db.execute('PRAGMA user_version = $v');
+        db.execute('COMMIT');
+      } catch (_) {
+        db.execute('ROLLBACK');
+        rethrow;
       }
-      db.execute('PRAGMA user_version = $v');
-      db.execute('COMMIT');
-    } catch (_) {
-      db.execute('ROLLBACK');
-      rethrow;
     }
+  } finally {
+    db.execute('PRAGMA foreign_keys = $foreignKeys');
   }
 }

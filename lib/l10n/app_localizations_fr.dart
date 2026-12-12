@@ -123,6 +123,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get statusReading => 'En cours';
 
   @override
+  String get statusStopped => 'Abandonné';
+
+  @override
   String get statusFinished => 'Lu';
 
   @override
@@ -206,6 +209,117 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get isbnInvalidWarning =>
       'Cet ISBN est peut-être incorrect. Vous pouvez tout de même l’enregistrer.';
+
+  @override
+  String get duplicateIsbnTitle => 'Un livre avec cet ISBN existe déjà';
+
+  @override
+  String duplicateIsbnBody(String title) {
+    return '« $title » a déjà cet ISBN. Enregistrer quand même ?';
+  }
+
+  @override
+  String get selectionCancel => 'Annuler la sélection';
+
+  @override
+  String selectionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count livres sélectionnés',
+      one: '1 livre sélectionné',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get selectAll => 'Tout sélectionner';
+
+  @override
+  String get editTags => 'Modifier les étiquettes';
+
+  @override
+  String bulkTagsTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Modifier les étiquettes de $count livres',
+      one: 'Modifier les étiquettes d’1 livre',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get bulkTagsInputHint =>
+      'Filtrez les étiquettes ou saisissez-en une nouvelle et appuyez sur Entrée';
+
+  @override
+  String bulkTagsCreate(String tag) {
+    return 'Ajouter « $tag » comme nouvelle étiquette';
+  }
+
+  @override
+  String bulkTagsHolders(int count, int total) {
+    return 'Sur $count des $total sélectionnés';
+  }
+
+  @override
+  String get bulkTagsNoTags =>
+      'Aucune étiquette pour l’instant. Saisissez-en une ci-dessus et appuyez sur Entrée pour la créer.';
+
+  @override
+  String get bulkTagsNoChange => 'Aucune modification';
+
+  @override
+  String bulkTagsWillAdd(String tag, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Ajouter « $tag » à $count livres',
+      one: 'Ajouter « $tag » à 1 livre',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bulkTagsWillRemove(String tag, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Retirer « $tag » de $count livres',
+      one: 'Retirer « $tag » d’1 livre',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bulkTagsDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Étiquettes de $count livres modifiées.',
+      one: 'Étiquettes d’1 livre modifiées.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get undo => 'Annuler';
+
+  @override
+  String get apply => 'Appliquer';
+
+  @override
+  String get dailyPassageTitle => 'Passage du jour';
+
+  @override
+  String get dailyPassageNext => 'Autre passage';
+
+  @override
+  String get dailyPassageOpenBook => 'Ouvrir le livre';
+
+  @override
+  String get dailyPassageHide => 'Masquer pour aujourd’hui';
 
   @override
   String get isbnLookup => 'Récupérer les infos à partir de l’ISBN';
@@ -487,6 +601,70 @@ class AppLocalizationsFr extends AppLocalizations {
   String get exportEmpty => 'Aucun livre à exporter.';
 
   @override
+  String get exportNotes => 'Exporter les notes';
+
+  @override
+  String get exportNotesFavoritesOnly => 'Notes ★ (favorites) uniquement';
+
+  @override
+  String exportNotesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count notes seront exportées',
+      one: '1 note sera exportée',
+      zero: 'Aucune note sélectionnée',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get exportNotesAction => 'Exporter';
+
+  @override
+  String get exportNotesEmpty => 'Ce livre n’a aucune note à exporter.';
+
+  @override
+  String get exportNotesSaveFirstTitle => 'Enregistrer avant d’exporter ?';
+
+  @override
+  String get exportNotesSaveFirstBody =>
+      'Certaines modifications n’ont pas été enregistrées. Seul le contenu enregistré est exporté.';
+
+  @override
+  String get exportNotesSaveAndExport => 'Enregistrer et exporter';
+
+  @override
+  String get exportMarkdown => 'Markdown (un fichier par livre)';
+
+  @override
+  String get exportMarkdownDesc =>
+      'Pour les applis de notes comme Obsidian. Enregistré en ZIP avec les couvertures. Ne peut pas être réimporté.';
+
+  @override
+  String importFoundCsv(int count, String source) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count livres trouvés dans le CSV $source.',
+      one: '1 livre trouvé dans le CSV $source.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get importCsvUnknown =>
+      'Ce CSV n’est ni au format Goodreads ni au format Booklog.';
+
+  @override
+  String importRatingNote(String source, int rating) {
+    return 'Note sur $source : ★$rating';
+  }
+
+  @override
+  String get sourceBooklog => 'Booklog';
+
+  @override
   String get importTitle => 'Importer';
 
   @override
@@ -573,6 +751,13 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get settingsAutoResizeDesc =>
       'Lors de l’ajout, les images de plus de 2000 px ou 2 MB sont réduites à 2000 px sur le côté le plus long.';
+
+  @override
+  String get settingsDailyPassage => 'Afficher le passage du jour';
+
+  @override
+  String get settingsDailyPassageDesc =>
+      'Affiche chaque jour une de vos notes favorites (★) au-dessus de la liste des livres.';
 
   @override
   String get settingsAppearance => 'Apparence';
@@ -798,6 +983,14 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get syncErrorNewerFormat =>
       'Ces données ont été synchronisées par une version plus récente de Colophon. Mettez l’application à jour.';
+
+  @override
+  String get syncFormatNoticeTitle =>
+      'Mettez aussi à jour vos autres ordinateurs';
+
+  @override
+  String get syncFormatNoticeBody =>
+      'Cette version ajoute le statut de lecture « Abandonné » et un nouveau format de données de synchronisation. Mettez Colophon à jour en version 1.4.0 ou ultérieure sur les autres ordinateurs que vous synchronisez. D’ici là, la synchronisation s’arrête sur ces ordinateurs (aucune donnée n’est perdue).';
 
   @override
   String get syncErrorRemoteCorrupt =>

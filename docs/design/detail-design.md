@@ -4,7 +4,7 @@
 
 | Item | Details |
 |---|---|
-| Scope | Colophon 1.2.0 (DB schema v4 / export format v1 / sync data format v1) |
+| Scope | Colophon 1.4.0 (DB schema v5 / export format v2 / sync data format v2) |
 | Purpose of this document | Describes which classes, methods, and SQL implement the functions defined in the [Basic Design](basic-design.md) |
 | Created | 2026-10-14 |
 
@@ -24,6 +24,13 @@
 | 1.9 | 2026-10-16 | Updated the target version to 1.1.0 |
 | 1.10 | 2026-10-18 | Added sorting the list by status (`BookSort.statusAscending`, `statusDescending`) (the list query) |
 | 1.11 | 2026-10-18 | Updated the target version to 1.2.0 |
+| 1.12 | 2026-12-08 | Added the Stopped status (`ReadingStatus.stopped`, `hasProgress`; schema v5 with foreign keys off during migration ([4.3](#43-schema-migration)), status sort, status colors and icon ([5.12](#512-color-themes)), export format v2 and sync data format v2 ([5.16.2](#5162-sync-data-format))), exporting the notes of one book ([5.17](#517-exporting-the-notes-of-a-book)), Markdown export ([5.8](#58-export)), Goodreads and Booklog CSV import ([5.18](#518-goodreads-and-booklog-csv-import)), and a notice after updating from an earlier version that asks the user to update their other computers (`_SyncFormatNotice`). Updated the related files, classes, messages, constants, and tests |
+| 1.13 | 2026-12-08 | Updated the target version to 1.3.0 |
+| 1.14 | 2026-12-10 | Checked the Booklog CSV against a real export file and replaced "What is not confirmed for Booklog" with "What a real Booklog export showed" ([5.18](#518-goodreads-and-booklog-csv-import)). Changed the Japanese `importRatingNote` to "{source}の評価" and added a test in the real export's shape |
+| 1.15 | 2026-12-11 | Saving a book now asks for confirmation when another book has the same ISBN: added `_confirmDuplicateIsbn` and `BookRepository.titlesWithSameIsbn` ([5.2](#52-saving-a-book)). Updated the related messages, input validation, and tests |
+| 1.16 | 2026-12-11 | Added bulk tag editing (`BookSelection`, `SelectionScope`, `runBulkTagEdit`, `_BulkTagDialog`, `applyTagEdits`, `BookRepository.tagsOfBooks` / `replaceTags`; [5.19](#519-bulk-tag-editing)). `showMessage` can now show an action button (Undo). Added the related messages and tests |
+| 1.17 | 2026-12-11 | Added the passage of the day (`pickDailyPassage`, `DailyPassageCard`, `BookRepository.favoriteNotes`, `FavoriteNote`, `SettingsController.dailyPassage` / `dailyPassageHiddenOn`; [5.20](#520-passage-of-the-day)). Toggling a favorite in the search results now also reloads the library |
+| 1.18 | 2026-12-12 | Updated the target version to 1.4.0 (1.3.0 was not released; its changes are part of 1.4.0) |
 
 ## Contents
 
@@ -65,7 +72,7 @@
 | Hashing | `crypto` | ^3.0.7 | Cover SHA-256, PKCE code challenge, MD5 in the in-memory test Drive |
 | XML | `xml` | ^7.1.0 | Parsing National Diet Library Search responses |
 | Text normalization | `unorm_dart` | ^0.3.3 | NFKC normalization (treating full-/half-width as equal) |
-| IDs | `uuid` | ^4.6.0 | Book and note IDs (UUID v4) |
+| IDs | `uuid` | ^4.6.0 | Book and note IDs (UUID v4; books imported from CSV get UUID v5 derived from the source's ID) |
 | Others | `intl`, `path`, `path_provider`, `package_info_plus`, `flutter_localizations` | | Localization, path handling, storage location, version display |
 
 ### 1.2 Design rules
@@ -91,15 +98,21 @@
 | Path | Main contents |
 |---|---|
 | `lib/main.dart` | Startup. Opens the DB and shows a startup error screen on failure. Assembles the sync parts (`SyncController`, `SyncEngine`, etc.). The development option `COLOPHON_DATA_DIR` ([5.16.12](#51612-build-time-configuration-and-development-libraries)) |
-| `lib/app.dart` | `ColophonApp`: provider setup, theme, language, choice of the first screen. Sync before exit (`_SyncBeforeExit`, SC-12) |
-| `lib/models/book.dart` | `ReadingStatus`, `NoteCategory`, `LocalDate`, `Note`, `Book`, `BookSummary`, `TagUsage` |
+| `lib/app.dart` | `ColophonApp`: provider setup, theme, language, choice of the first screen. Sync before exit (`_SyncBeforeExit`, SC-12) and the sync data format notice (`_SyncFormatNotice`) |
+| `lib/models/book.dart` | `ReadingStatus`, `NoteCategory`, `LocalDate`, `Note`, `Book`, `BookSummary`, `TagUsage`, `FavoriteNote` |
 | `lib/data/app_database.dart` | Schema definition, migration (`migrate`), connection setup |
 | `lib/data/book_repository.dart` | `BookRepository` (reads and writes books, notes, finish dates, tags) |
 | `lib/services/isbn.dart` | ISBN normalization, validation, and matching key |
 | `lib/services/isbn_lookup.dart` | `IsbnLookupService`, response parsing, splitting the statement of responsibility |
 | `lib/services/cover_image.dart` | Cover validation, reduction, format conversion, thumbnails |
 | `lib/services/search.dart` | Search query, search process, text normalization, tag matching key |
-| `lib/services/backup.dart` | Export (text, ZIP, SQLite) and import |
+| `lib/services/bulk_tags.dart` | Calculation for bulk tag editing (`TagEdit`, `applyTagEdits`, `sameTags`) |
+| `lib/services/daily_passage.dart` | How the passage of the day is chosen (`pickDailyPassage`) and today's date (`dailyPassageToday`) |
+| `lib/services/backup.dart` | Export (text, ZIP, SQLite, notes of one book) and import, file names from titles (`fileNameStem`) |
+| `lib/services/markdown_export.dart` | Markdown export (one file per book, ZIP) |
+| `lib/services/csv_import.dart` | Reading Goodreads and Booklog CSV files (`readCsvImport`, `parseCsv`, `CsvSource`) |
+| `lib/services/text_encoding.dart` | Decoding text files (UTF-8, or Windows Shift_JIS (CP932) when not valid UTF-8) |
+| `lib/services/cp932_table.dart` | CP932 double-byte character table (generated by `tool/cp932/generate.py`; do not edit by hand) |
 | `lib/services/app_clock.dart` | `AppClock` (recorded time: the current time corrected by the difference from the server time) |
 | `lib/services/google_auth.dart` | Google sign-in (PKCE, loopback listener, token exchange and storage, sign-out) |
 | `lib/sync/sync_snapshot.dart` | Sync data format (`SyncSnapshot`, `SyncBook`, `SyncNote`, `SyncCover`) |
@@ -118,14 +131,18 @@
 | `lib/ui/app_theme.dart` | Color themes (`buildTheme`), status colors (`StatusColors`), and status icons (`statusIcon`) |
 | `lib/ui/language_select_screen.dart` | SC-01 Language selection |
 | `lib/ui/book_list_screen.dart` | SC-02 Library |
-| `lib/ui/book_edit_screen.dart` | SC-03 View / add / edit book (mode switch and edit mode) |
+| `lib/ui/daily_passage_card.dart` | The passage of the day card on SC-02 (`DailyPassageCard`) |
+| `lib/ui/book_edit_screen.dart` | SC-03 View / add / edit book (mode switch, edit mode, the "Export notes" button) |
 | `lib/ui/book_viewer.dart` | SC-03 viewer mode (`BookViewer`) |
 | `lib/ui/isbn_lookup_dialog.dart` | SC-04 ISBN lookup result |
 | `lib/ui/search_screen.dart` | SC-05 Search |
 | `lib/ui/tag_manager_screen.dart` | SC-06 Tag manager |
 | `lib/ui/settings_screen.dart` | SC-07 Settings (including the scope of deleting all data) |
 | `lib/ui/sync_settings.dart` | The sync section of SC-07, SC-10 Google sign-in, SC-11 First sync |
-| `lib/ui/data_transfer.dart` | SC-08 Export / SC-09 Import flows |
+| `lib/ui/data_transfer.dart` | SC-08 Export / SC-09 Import flows (including Markdown export and CSV import) |
+| `lib/ui/note_export.dart` | SC-13 Export notes (`runNoteExport`, `_NoteExportDialog`) |
+| `lib/ui/book_selection.dart` | Selection mode on SC-02 and SC-05 (`BookSelection`, `selectionAppBar`, `SelectionScope`, `SelectionMark`) and SC-14 Edit tags of selected books (`runBulkTagEdit`, `_BulkTagDialog`) |
+| `tool/cp932/generate.py` | Writes `lib/services/cp932_table.dart` from Python's standard `cp932` codec (run from the repository root: `python tool/cp932/generate.py`) |
 | `installer/` | Scripts and settings for building distribution packages (Windows, macOS, Linux; [5.15](#515-deleting-all-data-and-distribution-packages), [5.16.12](#51612-build-time-configuration-and-development-libraries)) |
 
 ### 2.2 Dependencies
@@ -133,8 +150,8 @@
 ```mermaid
 flowchart LR
     subgraph ui["ui (screens)"]
-        screens["Screens<br/>language_select / book_list /<br/>book_edit / search /<br/>tag_manager / settings"]
-        dialogs["isbn_lookup_dialog<br/>data_transfer"]
+        screens["Screens<br/>language_select / book_list /<br/>book_edit / search /<br/>tag_manager / settings /<br/>daily_passage_card"]
+        dialogs["isbn_lookup_dialog<br/>data_transfer<br/>note_export<br/>book_selection"]
         syncui["sync_settings"]
         common["common"]
     end
@@ -148,7 +165,12 @@ flowchart LR
         lookup["isbn_lookup"]
         cover["cover_image"]
         search["search"]
+        bulktags["bulk_tags"]
+        passage["daily_passage"]
         backup["backup"]
+        markdown["markdown_export"]
+        csv["csv_import"]
+        textenc["text_encoding<br/>cp932_table"]
         auth["google_auth"]
         clock["app_clock"]
     end
@@ -167,8 +189,8 @@ flowchart LR
     models["models<br/>book.dart"]
     l10n["l10n<br/>AppLocalizations / labels"]
 
-    screens --> common & settings & library & search & cover & isbn & lookup
-    dialogs --> backup & lookup & repo
+    screens --> common & settings & library & search & cover & isbn & lookup & passage
+    dialogs --> backup & lookup & repo & markdown & csv & bulktags & library
     screens --> repo & syncctl & syncui & engine & plan & clock
     syncui --> syncctl & auth & engine & plan
     library --> repo
@@ -178,9 +200,12 @@ flowchart LR
     plan --> snapshot & isbn & search
     syncbackup --> repo & backup
     backup --> repo & appdb & cover & isbn & l10n & clock
+    markdown --> backup & cover & l10n
+    csv --> isbn & search & clock & textenc & l10n
     repo --> appdb & isbn & search & clock
     repo -.-> snapshot
     lookup --> isbn
+    bulktags --> search
     screens --> l10n
     ui & state & services & data & sync --> models
     models -.-> clock
@@ -216,6 +241,8 @@ classDiagram
         +ColorThemeId colorTheme
         +ThemeMode themeMode
         +bool exportTextWithCovers
+        +bool dailyPassage
+        +LocalDate? dailyPassageHiddenOn
         +previewLanguage(code)
         +setLanguage(code) Future
         +setAutoResize(value) Future
@@ -223,6 +250,8 @@ classDiagram
         +setSort(value) Future
         +setColorTheme(value) Future
         +setThemeMode(value) Future
+        +setDailyPassage(value) Future
+        +hideDailyPassage(day) Future
         +setExportTextWithCovers(value) Future
         +resetAll() Future
         +initialLanguageFor(deviceLocale)$ String
@@ -248,10 +277,14 @@ classDiagram
         +wipeAllData()
         +tagNames() List~String~
         +listTags() List~TagUsage~
+        +favoriteNotes() List~FavoriteNote~
         +renameTag(id, newName, at) bool
         +deleteTag(id, at)
+        +tagsOfBooks(ids) Map
+        +replaceTags(tagsByBook, at) int
         +existingUuids() Set~String~
         +existingIsbnKeys() Set~String~
+        +titlesWithSameIsbn(isbn, excludeId) List~String~
         +setNoteFavorite(noteUuid, favorite, at) bool
         +exportSyncSnapshot() SyncSnapshot
         +coverByHash(hash) SyncCover?
@@ -311,8 +344,10 @@ classDiagram
         unset
         unread
         reading
+        stopped
         finished
         +String code
+        +bool hasProgress
         +fromCode(code)$ ReadingStatus
     }
     class NoteCategory {
@@ -386,16 +421,24 @@ classDiagram
         +String name
         +int bookCount
     }
+    class FavoriteNote {
+        +int bookId
+        +String title
+        +String? author
+        +Note note
+    }
     Book "1" *-- "0..*" Note
     Book "1" *-- "0..*" LocalDate : readDates
     Book --> ReadingStatus
     Note --> NoteCategory
+    FavoriteNote --> Note
     BookSummary --> ReadingStatus
 ```
 
 | Class | Notes |
 |---|---|
 | `ReadingStatus.fromCode` | Unknown codes and null become `unset` |
+| `ReadingStatus.hasProgress` | True for `reading` and `stopped` (statuses whose progress % is shown and entered). Used by the edit screen, `StatusBadge`, text export, and Markdown export |
 | `NoteCategory.fromCode` | Unknown codes and null become null (no category) |
 | `LocalDate.tryParse` | Returns null for anything other than `yyyy-MM-dd` and for non-existent dates (e.g. 2026-02-30) |
 | `Note` | Generates a UUID v4 when `uuid` is omitted. `createdAt` defaults to `AppClock.now()`. `updatedAt` defaults to `createdAt` (or `AppClock.now()` if that is omitted too) |
@@ -410,19 +453,19 @@ classDiagram
 
 | Element | Details |
 |---|---|
-| `schemaVersion` | Current schema version (4) |
+| `schemaVersion` | Current schema version (5) |
 | `openAppDatabase(path)` | Opens the file and calls `prepareDatabase` |
 | `openInMemoryDatabase()` | In-memory database (for tests) |
 | `prepareDatabase(db)` | `PRAGMA foreign_keys = ON` and `PRAGMA busy_timeout = 3000`, then `migrate` |
 | `readSchemaVersion(db)` | Returns `PRAGMA user_version` |
-| `migrate(db, {target})` | Migrates step by step from the current version up to `target` (latest by default). Throws `NewerSchemaException` if the DB is newer |
+| `migrate(db, {target})` | Migrates step by step from the current version up to `target` (latest by default), with foreign keys turned off while migrating ([4.3](#43-schema-migration)). Throws `NewerSchemaException` if the DB is newer |
 | `NewerSchemaException` | A DB created by a newer app. It is not opened; the user is told why |
 
 #### `BookRepository` (`lib/data/book_repository.dart`)
 
 | Method | Behavior |
 |---|---|
-| `onChanged` | Callback invoked when user actions change data (used to schedule automatic sync; `main` sets it to `SyncController.notifyLocalChange`). Called by `saveBook`, `setNoteFavorite`, `deleteBook`, `deleteAllBooks`, `renameTag`, and `deleteTag`. Not called by sync writes (`applySync`) or `wipeAllData` |
+| `onChanged` | Callback invoked when user actions change data (used to schedule automatic sync; `main` sets it to `SyncController.notifyLocalChange`). Called by `saveBook`, `setNoteFavorite`, `deleteBook`, `deleteAllBooks`, `renameTag`, `deleteTag`, and `replaceTags`. Not called by sync writes (`applySync`) or `wipeAllData` |
 | `transaction(action)` | `BEGIN` … `COMMIT`; on an exception, `ROLLBACK` and rethrow. If a transaction is already open (`db.autocommit == false`), joins the outer one |
 | `countBooks()` | Number of books that are not deleted |
 | `listSummaries({sort})` | Books for the list. Read count via a subquery. Order: `recent` = `created_at DESC, id DESC`; `title` = `title COLLATE NOCASE, id` |
@@ -436,8 +479,12 @@ classDiagram
 | `listTags()` | Tags with the number of books that have them |
 | `renameTag(id, newName, {at})` | Returns false if another tag has the same `name_key`. Updates `updated_at` of books with the tag, then renames it |
 | `deleteTag(id, {at})` | Updates `updated_at` of books with the tag, then deletes it (`book_tags` rows cascade) |
+| `tagsOfBooks(ids)` | For the given books that are not deleted, book id → list of tag names (an empty list for a book without tags). Ids that do not exist are left out |
+| `favoriteNotes()` | Favorite notes that have text (ignoring surrounding spaces), with their book's id, title, and author (candidates for the passage of the day). Deleted notes and notes of deleted books are left out. Ordered by note `uuid` (so that every computer has the same order) |
+| `replaceTags(tagsByBook, {at})` | Replaces each book's tags with the given ones (bulk tag editing and its undo; [5.19](#519-bulk-tag-editing)). In one transaction, sets each book's `updated_at` to `at` (deleted or missing books update no rows and are skipped), then deletes and re-adds its `book_tags`. Finally deletes unused tags and calls `onChanged` once. Returns the number of books replaced |
 | `existingUuids()` | Set of uuids of books that are not deleted (for import duplicate checks) |
 | `existingIsbnKeys()` | Set of ISBN matching keys of books that are not deleted |
+| `titlesWithSameIsbn(isbn, {excludeId})` | Titles of books that are not deleted and whose `isbnMatchKey` equals that of `isbn` (in id order), excluding the book `excludeId`. Empty if `isbn` is not a valid ISBN. Stored ISBNs are not written uniformly (with hyphens, 10 digits, and so on), so the rows are read without filtering in SQL and compared by the matching key |
 | `setNoteFavorite(noteUuid, favorite, {at})` | Toggles one note's favorite and saves immediately, updating `updated_at` of the note and its book. Returns false if the note does not exist or is deleted ([5.13](#513-favorite-notes)) |
 | `exportSyncSnapshot()` | Returns all data, deletion markers included, as sync data (`SyncSnapshot`), without cover contents. Fills in `cover_hash` for covers saved before v4 ([5.16.2](#5162-sync-data-format)) |
 | `coverByHash(hash)` | The cover (contents, MIME type, thumbnail) whose `cover_hash` matches, or null |
@@ -522,6 +569,21 @@ classDiagram
 | `tagKey(name)` | Trims, then `normalizeForSearch`. Used for tag sameness and the DB column `name_key` |
 | `searchBooks(books, query)` | The search itself ([5.7](#57-search)) |
 
+#### `bulk_tags.dart`
+
+| Element | Details |
+|---|---|
+| `TagEdit` | `keep` (leave as is) / `add` (add to all) / `remove` (remove from all) |
+| `applyTagEdits(before, edits)` | Applies the edits to each book's current tags (`Map<int, List<String>>`) and returns the new tags of only the books that change. An added tag goes to the end unless a tag with the same `tagKey` is there; a removed tag removes every tag with the same `tagKey` |
+| `sameTags(a, b)` | Whether two sets of tags are the same, ignoring order and variations (`tagKey`) |
+
+#### `daily_passage.dart`
+
+| Element | Details |
+|---|---|
+| `pickDailyPassage(candidates, date, {skip})` | Chooses the passage for `date` from the candidates; null if there are none ([5.20](#520-passage-of-the-day)) |
+| `dailyPassageToday` | Function returning today's date (`LocalDate.today` by default; replaced in tests) |
+
 #### `app_clock.dart`, `google_auth.dart`
 
 | Element | Details |
@@ -536,10 +598,12 @@ classDiagram
 
 | Element | Details |
 |---|---|
-| `backupFormatName` / `backupFormatVersion` / `backupJsonFileName` | `colophon` / `1` / `books.json` |
+| `backupFormatName` / `backupFormatVersion` / `backupJsonFileName` | `colophon` / `2` / `books.json` (2 since the Stopped status was added; [5.9](#59-import)) |
 | `exportText(books, l, {now, coverPaths})` | Text format ([5.8](#58-export)). Passing `coverPaths` (uuid → path in the ZIP) adds a cover line |
 | `exportTextWithCovers(books, l, {now})` | Text + covers ZIP (`colophon.txt` and `covers/`). The ZIP is built in an isolate |
-| `coverFileName(number, book)` | File name of a cover image (`number_title.ext`) |
+| `coverFileName(number, book)` | File name of a cover image (`number_title.ext`; the title part comes from `fileNameStem`) |
+| `fileNameStem(title)` | A file name (without extension) usable on every OS, made from a title ([5.8](#58-export)). Empty string if nothing usable remains |
+| `exportNotesText(book, notes, l)` | Text of the notes of one book ([5.17](#517-exporting-the-notes-of-a-book)). Each note is written by `_writeNote`, shared with `exportText` |
 | `exportZip(books, {now})` / `exportZipInBackground(books)` | ZIP format (the latter runs in an isolate) |
 | `exportSqlite(db)` | Writes to a temporary file with `VACUUM INTO` and returns the bytes |
 | `readBackup(bytes)` | Detects the format from the first bytes and reads it ([5.9](#59-import)) |
@@ -548,11 +612,25 @@ classDiagram
 | `InvalidBackupException` / `NewerBackupException` | Not Colophon data / newer format |
 | `ImportMode` | `replace` (replace all) / `merge` (add) |
 
+#### `markdown_export.dart`, `csv_import.dart`, `text_encoding.dart`
+
+| Element | Details |
+|---|---|
+| `exportMarkdownZip(books, l)` | Markdown ZIP: `{stem}.md` per book and covers in `covers/` ([5.8](#58-export)). The ZIP is built in an isolate |
+| `bookMarkdown(b, l, {coverPath})` | The Markdown of one book (front matter and body) |
+| `markdownCoverDir` | `covers` |
+| `readCsvImport(bytes, l, {now})` | Reads a Goodreads or Booklog CSV and returns `CsvImport(source, books)`. Throws `UnknownCsvException` for any other CSV ([5.18](#518-goodreads-and-booklog-csv-import)) |
+| `readCsvImportInBackground(bytes, l)` | Runs `readCsvImport` with `Isolate.run` so the screen does not freeze. Passing a closure to `Isolate.run` directly from the screen code can fail because it may try to send unsendable values such as `BuildContext`, so this function limits what is sent |
+| `parseCsv(text)` | Splits CSV text into rows and fields (RFC 4180) |
+| `CsvSource` | `goodreads` / `booklog`. `label(l)` returns the service name ("Goodreads"; Booklog is `sourceBooklog`, e.g. ブクログ in Japanese) |
+| `decodeTextFile(bytes)` | Removes a UTF-8 BOM and decodes as UTF-8; if that fails, decodes as CP932 (`decodeCp932`) |
+| `decodeCp932(bytes)` | ASCII, half-width katakana (0xA1–0xDF), and double-byte characters via `cp932DoubleByteTable`. Unreadable bytes become U+FFFD |
+
 ### 3.5 State
 
 | Class | Holds | Notifies listeners when |
 |---|---|---|
-| `SettingsController` | Display language (saved value and in-progress preview), color theme (`ColorThemeId`), brightness (`ThemeMode`), automatic cover reduction, library view, sort order, whether text export includes covers | Each setter is called (before persisting) |
+| `SettingsController` | Display language (saved value and in-progress preview), color theme (`ColorThemeId`), brightness (`ThemeMode`), automatic cover reduction, library view, sort order, whether text export includes covers, whether to show the passage of the day and the day "Hide for today" was pressed | Each setter is called (before persisting) |
 | `LibraryController` | Book list (`List<BookSummary>`) and sort order | `reload()` completes; `sort` changes |
 | `SyncController` | Sign-in state (`SyncAuthState`), account email, whether syncing, last sync time, reason for the last failure, whether the first-sync choice is pending, data revision changed by sync (`dataRevision`), scheduled automatic sync | The state changes; a sync starts or ends ([5.16.8](#5168-automatic-sync)) |
 
@@ -583,23 +661,29 @@ flowchart TB
 | Class | Kind | Main responsibility |
 |---|---|---|
 | `LanguageSelectScreen` | Stateful | Picks the initial choice from the device language, calls `previewLanguage` on each selection and `setLanguage` on Continue |
-| `BookListScreen` | Stateless | List / grid switch, sorting, menu. Opens SC-03 via `openBookEditor` |
+| `BookListScreen` | Stateful | List / grid switch, sorting, menu. Opens SC-03 via `openBookEditor`. Holds a `BookSelection`; in selection mode it replaces the app bar with `selectionAppBar` and hides the + button ([5.19](#519-bulk-tag-editing)) |
+| `DailyPassageCard` | Stateful | The passage of the day on SC-02. Rebuilt when `SettingsController` or `LibraryController` changes; each time it reads `favoriteNotes` and chooses with `pickDailyPassage`. The number of "Another passage" presses (`_skip`) resets when the date changes. Background `surfaceContainerHigh`, with a 4 px `primary` bar on the left edge (the `Card` clips with `Clip.antiAlias` and holds a `DecoratedBox` with `Border(left:)`, because `BoxDecoration` cannot combine rounded corners with a left-only border) |
 | `BookEditScreen` | Stateful | Views or edits one book (see the table below). Registered books open in viewer mode, new books in edit mode |
 | `BookViewer` | Stateless | Viewer mode display. Takes the saved `Book` and shows only filled-in fields ([5.14](#514-viewer-mode)) |
 | `_NoteDraft` | Internal class | One note being edited (uuid, category, favorite, page and text fields). `toNote(now)` updates `updatedAt` only when the content (including favorite) changed |
 | `_NoteCard` | Stateless | Fields and move/delete buttons for one note. Keyed with `ObjectKey(_NoteDraft)` so state stays with the note when reordered |
 | `_TagEditor` | Stateful | Tag input. Passes the parent's text field and focus node to `Autocomplete` |
 | `showIsbnLookupDialog` | Function + Stateful | Returns a map of the fields to apply (`LookupField`) and their values |
-| `SearchScreen` | Stateful | Holds all books (without images) and runs `searchBooks` when conditions change |
+| `SearchScreen` | Stateful | Holds all books (without images) and runs `searchBooks` when conditions change. Selection mode works as on the library screen; the search data is reloaded after bulk tag editing and its undo. Toggling a favorite in the results also calls `LibraryController.reload` (to keep the passage of the day on the library in step) |
 | `TagManagerScreen` | Stateful | Shows `listTags`; reloads it and the book list after renaming or deleting |
 | `SettingsScreen` | Stateless | Changes settings. Color themes are chosen from `_ThemeSwatch` previews (primary color and status colors at the current brightness). The version comes from `PackageInfo` |
-| `runExport` / `runImport` | Functions | Export and import flows ([5.8](#58-export), [5.9](#59-import)) |
+| `runExport` / `runImport` | Functions | Export and import flows ([5.8](#58-export), [5.9](#59-import), [5.18](#518-goodreads-and-booklog-csv-import)) |
+| `BookSelection` | ChangeNotifier | Ids of the selected books and the anchor for range selection. `handleTap` decides from the click and modifier keys whether to toggle, select a range, or open the book |
+| `selectionAppBar` / `SelectionScope` / `SelectionMark` | Function / Stateful / Stateless | The selection-mode app bar, keys (Esc, Ctrl/⌘+A) and Back, and the selected/unselected mark |
+| `runBulkTagEdit` / `_BulkTagDialog` | Function + Stateful | SC-14. Lets the user choose additions and removals, saves them, and shows a message with Undo |
+| `runNoteExport` / `_NoteExportDialog` | Function + Stateful | SC-13. Chooses the notes of one book and saves them as text ([5.17](#517-exporting-the-notes-of-a-book)) |
 | `deleteAllDataFlow` / `_deleteEverywhere` | Functions | Two-step confirmation and execution of "Delete all data" ([5.15](#515-deleting-all-data-and-distribution-packages)). While signed in, the scope (`_DeleteScope`) is chosen; "every computer" syncs twice |
 | `SyncSettingsSection` | Stateless | The sync section of SC-07. Switches its display by the `SyncController` state ([5.16.13](#51613-interaction-with-screens)) |
 | `syncSignInFlow` / `_SignInDialog` | Function + Stateless | SC-10. Starts sign-in and, while waiting, shows a dialog where the link can be copied and sign-in cancelled. Calls `syncNowFlow` after signing in |
 | `syncNowFlow` / `_FirstSyncDialog` | Function + Stateful | Sync now. When `SyncNeedsFirstChoice` is returned, asks for the method in SC-11 and syncs again with `firstSync` |
 | `_SyncBeforeExit` / `_ExitSyncDialog` | Stateful / Stateless | SC-12. On `AppLifecycleListener.onExitRequested`, syncs unsent changes before exiting (`app.dart`) |
-| `confirmDialog` / `showMessage` / `runWithProgress` | Functions | Confirmation dialog, snack bar message, async work with a progress dialog |
+| `_SyncFormatNotice` | Stateful | Announces the new sync data format and asks the user to update their other synced computers (`app.dart`; end of [5.16](#516-google-drive-sync)) |
+| `confirmDialog` / `showMessage` / `runWithProgress` | Functions | Confirmation dialog, snack bar message (`actionLabel` and `onAction` add an action button), async work with a progress dialog |
 | `FavoriteButton` | Stateless | A note's favorite button (☆ / ★). Used in note fields on the edit screen and in search results |
 | `CoverThumbnail` / `StatusBadge` / `ContentWidth` | Stateless | Cover (or placeholder), status badge (`StatusColors` colors + `statusIcon` icon + text), max content width on wide screens |
 
@@ -627,7 +711,7 @@ flowchart TB
 
 | Setting | Value | Purpose |
 |---|---|---|
-| `PRAGMA foreign_keys` | ON | Enables foreign key constraints and cascading deletes |
+| `PRAGMA foreign_keys` | ON (OFF only while migrating; [4.3](#43-schema-migration)) | Enables foreign key constraints and cascading deletes |
 | `PRAGMA busy_timeout` | 3000 (ms) | Do not fail immediately while another connection is writing |
 | `PRAGMA user_version` | Schema version | Decides whether migration is needed |
 | File | `colophon.db` in the app data folder | `getApplicationSupportDirectory()` from `path_provider`. In builds given the development option `COLOPHON_DATA_DIR`, that folder ([5.16.12](#51612-build-time-configuration-and-development-libraries)) |
@@ -639,7 +723,7 @@ flowchart TB
 | Column | Type | NULL | Constraints / default | Contents |
 |---|---|---|---|---|
 | `id` | INTEGER | | PRIMARY KEY | Local sequence number |
-| `uuid` | TEXT | No | UNIQUE | ID across devices (UUID v4) |
+| `uuid` | TEXT | No | UNIQUE | ID across devices (UUID v4; UUID v5 for books imported from CSV) |
 | `title` | TEXT | No | | Title |
 | `author` | TEXT | Yes | | Author |
 | `translator` | TEXT | Yes | | Translator |
@@ -647,7 +731,7 @@ flowchart TB
 | `publisher` | TEXT | Yes | | Publisher |
 | `isbn` | TEXT | Yes | | ISBN (as entered) |
 | `edition` | TEXT | Yes | | Edition |
-| `status` | TEXT | No | Default `'unset'`, CHECK (4 codes) | Status |
+| `status` | TEXT | No | Default `'unset'`, CHECK (5 codes: `unset`, `unread`, `reading`, `stopped`, `finished`) | Status (`stopped` allowed from v5) |
 | `progress` | INTEGER | Yes | CHECK (0–100) | Progress |
 | `cover` | BLOB | Yes | | Cover image |
 | `cover_type` | TEXT | Yes | | MIME type of the cover |
@@ -714,7 +798,8 @@ flowchart LR
     v1 -- "v2 ALTER statements and<br/>uuids for existing notes" --> v2(["v2<br/>sync preparation"])
     v2 -- "v3 ALTER statement" --> v3(["v3<br/>favorite notes"])
     v3 -- "v4 ALTER statement" --> v4(["v4<br/>cover SHA-256"])
-    v4 -. "future versions" .-> vn(["vN"])
+    v4 -- "v5 rebuild of books" --> v5(["v5<br/>Stopped status"])
+    v5 -. "future versions" .-> vn(["vN"])
 ```
 
 | Version | Contents |
@@ -723,8 +808,10 @@ flowchart LR
 | v2 | Adds `books.deleted_at`, `notes.uuid`, and `notes.deleted_at`. Assigns UUID v4-formatted values to existing notes in SQL and creates `notes_uuid` |
 | v3 | Adds `notes.favorite` (default 0). Existing notes become non-favorites |
 | v4 | Adds `books.cover_hash`. SQL cannot compute the value for existing covers, so they migrate with it empty; it is filled in when sync data is built (`exportSyncSnapshot`) |
+| v5 | Adds `stopped` to the CHECK constraint of `books.status`. SQLite cannot change an existing CHECK constraint, so the table is rebuilt (the procedure SQLite documents for other kinds of table changes): `CREATE TABLE books_v5` with the new constraint → `INSERT INTO books_v5 (…) SELECT … FROM books` with every column listed (ids are kept, so the foreign keys of other tables still match) → `DROP TABLE books` → `ALTER TABLE books_v5 RENAME TO books` |
 
 - Each version's steps run in one transaction and end with `PRAGMA user_version = N`. On failure they roll back and the DB stays at the previous version.
+- `migrate` turns foreign keys off (`PRAGMA foreign_keys = OFF`) before the first step when there is something to migrate, and restores the previous value in `finally`. With foreign keys on, `DROP TABLE books` in v5 first deletes every row of `books`, and `ON DELETE CASCADE` would delete all notes, finish dates, and tag links with them. The pragma cannot be changed inside a transaction (it is ignored there), so it is switched outside the per-version transactions.
 - SQL of released versions is never rewritten. Changes are added as a new version in `_migrations`.
 - If the DB's `user_version` is greater than the app's `schemaVersion`, `NewerSchemaException` is thrown (at startup: an explanation screen; on import: `NewerBackupException`).
 
@@ -778,10 +865,10 @@ ORDER BY {sort order};
 |---|---|
 | `recent` (recently added) | `b.created_at DESC, b.id DESC` |
 | `title` (title) | `b.title COLLATE NOCASE ASC, b.id ASC` |
-| `statusAscending` (Not set → Finished) | status rank (unset=0, unread=1, reading=2, finished=3) `ASC` → for reading, `COALESCE(progress, 0) ASC` → for finished, `last_read IS NULL ASC` (no finish date last), `last_read ASC` → `b.title COLLATE NOCASE ASC, b.id ASC` |
-| `statusDescending` (Finished → Not set) | status rank `DESC` → for reading, `COALESCE(progress, 0) DESC` → for finished, `last_read IS NULL ASC`, `last_read DESC` → `b.title COLLATE NOCASE ASC, b.id ASC` |
+| `statusAscending` (Not set → Finished) | status rank (unset=0, unread=1, reading=2, stopped=3, finished=4) `ASC` → for reading and stopped, `COALESCE(progress, 0) ASC` → for finished, `last_read IS NULL ASC` (no finish date last), `last_read ASC` → `b.title COLLATE NOCASE ASC, b.id ASC` |
+| `statusDescending` (Finished → Not set) | status rank `DESC` → for reading and stopped, `COALESCE(progress, 0) DESC` → for finished, `last_read IS NULL ASC`, `last_read DESC` → `b.title COLLATE NOCASE ASC, b.id ASC` |
 
-The reading and finished conditions are written as `CASE WHEN b.status = … THEN … END`, which is NULL (no effect on the order) for other statuses. `SettingsController` saves the sort by the enum value's name.
+The reading/stopped and finished conditions are written as `CASE WHEN b.status IN ('reading', 'stopped') THEN … END` and `CASE WHEN b.status = 'finished' THEN … END`, which are NULL (no effect on the order) for other statuses. `SettingsController` saves the sort by the enum value's name.
 
 **Registering and linking tags**
 
@@ -843,6 +930,7 @@ Steps of `BookEditScreen._save()` (the main part is `_saveBook()`):
 
 1. `_closeIfDeletedElsewhere()`: if the registered book was deleted on another computer through sync, tell the user, close the screen, and do not save ([5.16.13](#51613-interaction-with-screens)).
 2. `Form.validate()` ([6. Input validation](#6-input-validation)). Stop if invalid.
+   - `_confirmDuplicateIsbn()`: nothing to do if the ISBN matching key (`isbnMatchKey`) is the same as before editing (so a book that already shared its ISBN is not asked about on every save). Otherwise `BookRepository.titlesWithSameIsbn(ISBN, excludeId: the id of the book being edited)` looks for books with the same ISBN, and if there are any, `confirmDialog` (`duplicateIsbnTitle`, `duplicateIsbnBody` with the title of the earliest such book, button "Save"). Cancel → stop (the user keeps editing what they entered). The book may have been deleted while the dialog was open, so step 1 runs again afterwards.
 3. `_commitPendingTag()`: adds the text left in the tag field unless a tag with the same `tagKey` exists.
 4. Progress: the result of `int.tryParse` if it is 0–100, otherwise null (discards an out-of-range value left in the hidden field).
 5. Notes: every `_NoteDraft.toNote(now)` that is not `isEmpty` (`now` is `AppClock.now()`).
@@ -995,12 +1083,13 @@ If there is no statement of responsibility, the `dc:creator` values become autho
 
 ### 5.8 Export
 
-Flow of `runExport(context)`: if there are no books, explain and stop → choose a format (the "Include covers (saved as a ZIP)" checkbox under Text is saved immediately to `SettingsController.exportTextWithCovers` and shown the same way next time) → build the data with a progress dialog → `FilePicker.saveFile` (default file name `colophon-yyyyMMdd-HHmm.{txt|zip|sqlite}`) → when saved, show "Exported.". Any exception while building or saving shows "Export failed.".
+Flow of `runExport(context)`: if there are no books, explain and stop → choose a format (the "Include covers (saved as a ZIP)" checkbox under Text is saved immediately to `SettingsController.exportTextWithCovers` and shown the same way next time) → build the data with a progress dialog → `FilePicker.saveFile` (default file name `colophon-yyyyMMdd-HHmm.{txt|zip|sqlite}`; `colophon-markdown-yyyyMMdd-HHmm.zip` for Markdown, so that it can be told apart from the JSON ZIP) → when saved, show "Exported.". Any exception while building or saving shows "Export failed.".
 
 | Format | How it is built |
 |---|---|
 | Text | `getAllBooks(withImages: false)` → `exportText` → UTF-8 |
 | Text + covers | `getAllBooks()` → `exportTextWithCovers`. For each book with a cover, `coverFileName` decides the file name; the image is stored uncompressed under `covers/` and its path is written in the text. Extension `.zip` |
+| Markdown | `getAllBooks()` → `exportMarkdownZip`. `{stem}.md` (deflate) per book and `covers/{stem}.{ext}` (uncompressed); the ZIP is built in an isolate (format below) |
 | ZIP | `getAllBooks()` → `exportZipInBackground` (with a progress dialog). Covers are stored uncompressed (`CompressionType.none`); `books.json` uses deflate, with 2-space JSON indentation |
 | SQLite | `exportSqlite(db)`: `VACUUM INTO` a temporary folder → read → delete the folder. Includes rows marked as deleted |
 
@@ -1027,9 +1116,11 @@ Updated: 2026-10-14 11:58
   The Cognitive Revolution was the turning point
 ```
 
-Only fields with values are written. Each book gets a sequence number (at least 3 digits, more for larger libraries). The "Cover" line appears only when covers are included, and only for books that have one. Progress is added only while Reading and when a value exists. Times are shown in the device's local time.
+Only fields with values are written. Each book gets a sequence number (at least 3 digits, more for larger libraries). The "Cover" line appears only when covers are included, and only for books that have one. Progress is added only while Reading or Stopped (`hasProgress`) and when a value exists. Times are shown in the device's local time.
 
 **Cover file names (`coverFileName`)**
+
+The title part is made by `fileNameStem(title)`, which is also used for Markdown files and the notes export.
 
 | Rule | Example |
 |---|---|
@@ -1038,9 +1129,49 @@ Only fields with values are written. Each book gets a sequence number (at least 
 | Runs of whitespace become one space; leading and trailing spaces are removed | |
 | Titles are cut to 60 characters | |
 | Trailing periods and spaces are removed (Windows does not allow them) | `end...` → `003_end.jpg` |
+| A leading period becomes `_` (it would make a hidden file on macOS and Linux) | `.NET` → `005__NET.jpg` |
+| Windows reserved names (`CON`, `PRN`, `AUX`, `NUL`, `COM0`–`COM9`, `LPT0`–`LPT9`, any case) get `_` appended (Windows does not allow them even with an extension) | `con` → `006_con_.jpg` (stem `con_`) |
 | If the title becomes empty, only the number is used | `...` → `004.jpg` |
 
 Because every book has a different number, books with the same title never get the same file name.
+
+**Markdown format (`exportMarkdownZip`, `bookMarkdown`)**
+
+| Item | Rule |
+|---|---|
+| File names | `{stem}.md`, where `stem` is `fileNameStem(title)` (`book` if empty). Windows and macOS do not distinguish letter case, so a stem already used (compared in lowercase) gets ` (2)`, ` (3)`, … |
+| Covers | `covers/{stem}.{ext}` (`markdownCoverDir`), only for books with a cover |
+| Front matter | Between `---` lines. Keys in English regardless of the display language: `title`, `author`, `translator`, `supervisor`, `publisher`, `isbn`, `edition` (omitted when empty), `status` (the code, e.g. `stopped`), `progress` (only when `hasProgress` and a value exists), `read_dates` (list of `yyyy-MM-dd`), `tags` (list), `cover` (path in the ZIP), `created`, `updated` (ISO 8601, UTC), `uuid`. String values are written as JSON strings (valid YAML too, and safe with symbols) |
+| Body | `# {title}`, then the cover as `![{Cover}](covers/…)` (each path segment percent-encoded, including `(` and `)`, so the link is not cut), then `## {Notes}` and one `### {number}. {category} p.{page} ★` heading per note followed by its text (omitted when blank). Labels in `{}` are in the display language |
+| Order | `getAllBooks()` order (created time, id). Deleted books are not included |
+
+```markdown
+---
+title: "Sapiens: A Brief History of Humankind"
+author: "Yuval Noah Harari"
+isbn: "978-0-06-231609-7"
+status: reading
+progress: 40
+tags:
+  - "History"
+cover: "covers/Sapiens_ A Brief History of Humankind.jpg"
+created: "2026-01-02T03:04:00.000Z"
+updated: "2026-10-14T02:58:00.000Z"
+uuid: "…"
+---
+
+# Sapiens: A Brief History of Humankind
+
+![Cover](covers/Sapiens_%20A%20Brief%20History%20of%20Humankind.jpg)
+
+## Notes
+
+### 1. Learnings p.30 ★
+
+The Cognitive Revolution was the turning point
+```
+
+Markdown files are not read by import (Import accepts only ZIP from the JSON format, SQLite, and CSV).
 
 ### 5.9 Import
 
@@ -1058,7 +1189,7 @@ Because every book has a different number, books with the same title never get t
 |---|---|
 | Not a readable ZIP, no `books.json`, not valid JSON | `InvalidBackupException` |
 | `format` is not `colophon`, `books` is not an array, `version` is not an integer | `InvalidBackupException` |
-| `version` is newer than the current format | `NewerBackupException` |
+| `version` is newer than the current format (2) | `NewerBackupException`. Version 1.2.0 accepts only 1, so it refuses version 2 files (it would otherwise import `stopped` as `unset`) |
 | A book's `title` is empty or not a string | Skip that book |
 | No `uuid` | Assign a new UUID |
 | Unknown `status` code | `unset` |
@@ -1077,7 +1208,7 @@ Books with a cover get a regenerated thumbnail (`makeThumbnail`).
 
 **Applying (`applyImport`)**: performs the checks in section [8.5 of the Basic Design](basic-design.md#85-import) in one transaction. Each book is passed to `saveBook` as a `Book` without an `id`; a deleted book with the same uuid is revived. The `updatedAt` of imported books and notes is replaced with `now` (default `AppClock.now()`), while `createdAt` keeps the file's value. `deleteAllBooks` for "Replace all" gets the same `now`. With the file's update times, sync would judge the contents left in the cloud newer and revert the import. The "now" used by `readZipBackup` for unreadable times is also `AppClock.now()`.
 
-Screen-side flow of `runImport(context)`: choose a file (`zip`/`sqlite`/`sqlite3`/`db`) → `readBackup` with a progress dialog → show the count and choose a method (neither is selectable for 0 books) → confirm if replacing while 1 or more books exist → `applyImport` → `LibraryController.reload()` → show the result.
+Screen-side flow of `runImport(context)`: choose a file (`zip`/`sqlite`/`sqlite3`/`db`/`csv`) → for a name ending in `.csv` (any case), `readCsvImportInBackground` with a progress dialog ([5.18](#518-goodreads-and-booklog-csv-import)); otherwise `readBackup`, also with a progress dialog → show the count and choose a method (neither is selectable for 0 books; for CSV, the message names the source (`importFoundCsv`) and only "Add" is shown) → confirm if replacing while 1 or more books exist → `applyImport` → `LibraryController.reload()` → show the result.
 
 ### 5.10 Reloading the list
 
@@ -1106,20 +1237,22 @@ Screen-side flow of `runImport(context)`: choose a file (`zip`/`sqlite`/`sqlite3
 | `monochrome` | `fromSeed` (`#808080`, `DynamicSchemeVariant.monochrome`). The four error colors, which stay red even in this variant, are replaced with grays | Fixed (table below) |
 | `universal` | `fromSeed` (`#005AFF` = blue from the CUD recommended palette, `DynamicSchemeVariant.fidelity`: uses the seed almost unchanged as the primary color) | Fixed (table below) |
 
-"From the scheme" means: Not set = `surfaceContainerHighest` / `onSurfaceVariant`, Unread = `secondaryContainer`, Reading = `primaryContainer`, Finished = `tertiaryContainer` (text uses the matching `on…` color).
+"From the scheme" means: Not set = `surfaceContainerHighest` / `onSurfaceVariant`, Unread = `secondaryContainer`, Reading = `primaryContainer`, Stopped = `secondary`, Finished = `tertiaryContainer` (text uses the matching `on…` color). Stopped uses the strong `secondary` because the pale container colors are already used and the error colors are hard to tell from the others in light schemes; `secondary` differs from the other four by ΔE 50 or more in every scheme.
 
 **Fixed status colors** (background / text)
 
-| Theme, brightness | Not set | Unread | Reading | Finished |
-|---|---|---|---|---|
-| Monochrome, light | `#F2F2F2` / `#303030` | `#B3B3B3` / `#000000` | `#737373` / `#FFFFFF` | `#1E1E1E` / `#FFFFFF` |
-| Monochrome, dark | `#2C2C2C` / `#E0E0E0` | `#5E5E5E` / `#FFFFFF` | `#9E9E9E` / `#000000` | `#EDEDED` / `#000000` |
-| Universal, light | `#E6E6E6` / `#333333` | `#4DC4FF` / `#00205C` | `#F6AA00` / `#2B1A00` | `#005AFF` / `#FFFFFF` |
-| Universal, dark | `#3A3A3A` / `#E6E6E6` | `#0B3D91` / `#DDEEFF` | `#F6AA00` / `#1A1000` | `#4DC4FF` / `#001A33` |
+| Theme, brightness | Not set | Unread | Reading | Stopped | Finished |
+|---|---|---|---|---|---|
+| Monochrome, light | `#F2F2F2` / `#303030` | `#B4B4B4` / `#000000` | `#787878` / `#000000` | `#404040` / `#FFFFFF` | `#0A0A0A` / `#FFFFFF` |
+| Monochrome, dark | `#1E1E1E` / `#E0E0E0` | `#4E4E4E` / `#FFFFFF` | `#848484` / `#000000` | `#C0C0C0` / `#000000` | `#FEFEFE` / `#000000` |
+| Universal, light | `#E6E6E6` / `#333333` | `#4DC4FF` / `#00205C` | `#F6AA00` / `#2B1A00` | `#804000` / `#FFFFFF` | `#005AFF` / `#FFFFFF` |
+| Universal, dark | `#3A3A3A` / `#E6E6E6` | `#0B3D91` / `#DDEEFF` | `#F6AA00` / `#1A1000` | `#804000` / `#FFFFFF` | `#4DC4FF` / `#001A33` |
 
-The Universal colors `#005AFF` (blue), `#4DC4FF` (sky blue), and `#F6AA00` (orange) come from the Color Universal Design recommended palette. Blue versus orange keeps a hue difference under protan, deutan, and tritan vision, and the colors also differ in lightness.
+Monochrome tells the five statuses apart by five lightness levels (adjacent levels ΔE 20 or more), so its values were respaced when Stopped was added.
 
-**Status icons** (`statusIcon`): Not set = `radio_button_unchecked`, Unread = `book_outlined`, Reading = `bookmark`, Finished = `check_circle`. Used in the list's status badge, the status selector on the edit screen, search filters, and theme previews.
+The Universal colors `#005AFF` (blue), `#4DC4FF` (sky blue), `#F6AA00` (orange), and `#804000` (brown) come from the Color Universal Design recommended palette. Blue versus orange keeps a hue difference under protan, deutan, and tritan vision, and the colors also differ in lightness.
+
+**Status icons** (`statusIcon`): Not set = `radio_button_unchecked`, Unread = `book_outlined`, Reading = `bookmark`, Stopped = `pause`, Finished = `check_circle`. Used in the list's status badge, the status selector on the edit screen, search filters, and theme previews.
 
 **Verification** (`test/theme_test.dart`)
 
@@ -1337,7 +1470,7 @@ Top level of `colophon-sync.json` (`SyncSnapshot.encode()`; UTF-8 JSON):
 | Field | Type | Contents |
 |---|---|---|
 | `format` | String | `colophon-sync` (written; not checked when reading) |
-| `version` | Integer | Format version `syncFormatVersion` (1). If not an integer, `FormatException` (treated as damaged data); if greater than 1, `UnsupportedSyncFormatException` |
+| `version` | Integer | Format version `syncFormatVersion` (2). If not an integer, `FormatException` (treated as damaged data); if greater than 2, `UnsupportedSyncFormatException`. Version 1 data is read as is |
 | `books` | Array | Books (`SyncBook`; table below) |
 | `notes` | Array | Notes (`SyncNote`; table below) |
 
@@ -1377,6 +1510,7 @@ Top level of `colophon-sync.json` (`SyncSnapshot.encode()`; UTF-8 JSON):
 - `isEmpty` means there is no non-deleted book or note.
 - Times are written with `toUtc().toIso8601String()`.
 - `exportSyncSnapshot` writes `coverType` for non-deleted books only when `cover_hash` is set.
+- The format version became 2 when the Stopped status was added, although the structure did not change. Version 1.2.0 reads an unknown status as `unset` and would write that back through sync, overwriting `stopped` on every computer. With version 2, 1.2.0 throws `UnsupportedSyncFormatException` (`SyncFailure.newerFormat`, "Please update the app") and does not write. This app always writes version 2, so this happens from the first time it sends the sync data.
 
 **Cover files**
 
@@ -1679,8 +1813,176 @@ The scripts that build distribution packages (`build-installer.ps1`, `build-dmg.
 | `LibraryController` | `ColophonApp` sets `sync.onLocalDataChanged = library.reload`, so the list is reloaded when sync changes data |
 | `BookEditScreen` | Listens to `SyncController`; when `dataRevision` changes, for a registered book that is not `_dirty` and whose screen is on top (`ModalRoute.isCurrent`), reloads it with `getBook`. If null (deleted), shows `bookDeletedElsewhere` and closes. Deletion is also checked on Save and on "Discard and view" (`_closeIfDeletedElsewhere`) |
 | `_SyncBeforeExit` | Placed in `MaterialApp.builder`. On `AppLifecycleListener.onExitRequested`, if `hasUnsentChanges`, shows the undismissable `_ExitSyncDialog` (`PopScope(canPop: false)`), waits for whichever comes first of `syncBeforeExit()` and "Close without syncing", and returns `AppExitResponse.exit`. Without unsent changes, no dialog is shown and the app exits after `syncBeforeExit()` (which only waits for a running sync) |
+| `_SyncFormatNotice` | Placed inside `_SyncBeforeExit`. Active only when `ColophonApp.syncFormatNotice` is true. `main` reads `user_version` before opening and migrating the DB, and passes true if it is at least 1 and below `schemaWithSyncFormat2` (5). 0 means a newly created library, so no notice; migration happens only once, so the notice appears only once. While `SyncController` is `loading` it waits; if `signedIn`, it shows a dialog (`syncFormatNoticeTitle` / `syncFormatNoticeBody`, with only an "OK" button). Otherwise (signed out, or a build without sync) it shows nothing. Either way it stops listening after deciding once. Syncing is not paused: older versions only stop syncing without reading the newer data, so nothing is damaged |
 | `deleteAllDataFlow` | While signed in, the scope is chosen ([5.15](#515-deleting-all-data-and-distribution-packages)) |
 | `SearchScreen`, `TagManagerScreen` | Not reloaded by sync (they load when shown, etc.) |
+
+### 5.17 Exporting the notes of a book
+
+The "Export notes" `IconButton` (`Icons.text_snippet_outlined`, tooltip `exportNotes`) is in the app bar of `BookEditScreen` when the book is not new, in both viewer and edit mode.
+
+`BookEditScreen._exportNotes()`:
+
+1. In edit mode with `_dirty`, `confirmDialog` (`exportNotesSaveFirstTitle`, `exportNotesSaveFirstBody`, button `exportNotesSaveAndExport`). Cancel → stop. Otherwise `_saveBook()`; stop if it fails (validation error or save error). After saving, the screen stays in edit mode with no unsaved changes.
+2. `_closeIfDeletedElsewhere()`: if the book was deleted on another computer, tell the user, close the screen, and stop.
+3. `runNoteExport(context, _original!)` (the saved book).
+
+`runNoteExport(context, book)`:
+
+| Step | Processing |
+|---|---|
+| 1 | If `book.notes` is empty, show `exportNotesEmpty` and stop |
+| 2 | `_NoteExportDialog` (SC-13) returns the chosen notes, or null on Cancel |
+| 3 | `FilePicker.saveFile` (title `exportNotes`, file name `{fileNameStem(title)}_{notesSection}.txt`, or `{notesSection}.txt` if the stem is empty; `text/plain`, extension `txt`) with the UTF-8 bytes of `exportNotesText` (no BOM) |
+| 4 | When saved, `exportDone`. Any exception: `exportFailed` |
+
+`_NoteExportDialog` state:
+
+| Item | Details |
+|---|---|
+| Category list | `NoteCategory.values` followed by null (no category). Each `CheckboxListTile` shows `{category} ({count})`; `onChanged` is null (disabled) for categories with 0 notes |
+| `_selected` | Initially the set of categories that the book's notes use |
+| `_favoritesOnly` | Initially false. Disabled when no note is a favorite |
+| Chosen notes | Notes (in saved order) whose category is in `_selected` and, with `_favoritesOnly`, that are favorites. `exportNotesCount(n)` shows the number; the Export button (`exportNotesAction`) is disabled for 0 |
+
+**`exportNotesText(book, notes, l)`**: the title; `{fieldAuthor}: {author}` and `{fieldTranslator}: {translator}` only when not blank; 40 `=` characters; then, for each note, an empty line and the note in the same form as text export (`_writeNote`: `- ★ [category] p.page`, or `-` alone, followed by each line of the text indented by two spaces).
+
+```text
+Sapiens: A Brief History of Humankind
+Author: Yuval Noah Harari
+========================================
+
+- ★ [Learnings] p.30
+  The Cognitive Revolution was the turning point
+
+- [Memo]
+  Read chapter 2 again
+```
+
+### 5.18 Goodreads and Booklog CSV import
+
+**Reading (`readCsvImport`)**
+
+| Step | Processing |
+|---|---|
+| 1. Character encoding | `decodeTextFile`: removes a UTF-8 BOM if present and decodes as UTF-8; on `FormatException`, decodes as Windows Shift_JIS (CP932, including NEC special characters and IBM extensions) with `decodeCp932`. Shift_JIS text containing Japanese is practically never valid UTF-8 |
+| 2. Line breaks | CRLF and CR become LF (so multi-line reviews written on Windows do not keep `\r`) |
+| 3. Parsing | `parseCsv` (RFC 4180): fields in `"…"` may contain commas, line breaks, and `""` (a quote). A `"` in the middle of an unquoted field (e.g. an inch mark) is a literal character; treating it as the start of a quote would swallow the following fields and rows. A last line without a line break is read too |
+| 4. Blank rows | Rows whose fields are all blank are dropped. Nothing left → `UnknownCsvException` |
+| 5. Source | The first row, trimmed: contains `Title` and `Exclusive Shelf` → Goodreads (columns by header). Contains `タイトル` and any of `サービスID`, `アイテムID`, `13桁ISBN`, `読書状況` → Booklog (columns by header). Otherwise, if every row looks like a Booklog row without a header (at least 12 fields, the 6th field (`読書状況`) blank or one of `読みたい`, `いま読んでる`, `読み終わった`, `積読`, and the 12th field (`タイトル`) not blank) → Booklog by the column order below. Otherwise `UnknownCsvException` |
+
+**Common rules**
+
+| Item | Rule |
+|---|---|
+| Values | Trimmed; empty fields and missing columns are null. Rows without a title are skipped |
+| Book ID | `Uuid().v5(Namespace.url, 'colophon-import:goodreads:{Book Id}')` or `'colophon-import:booklog:{サービスID}:{アイテムID}'`. The same source row always gets the same uuid, so `applyImport` skips it on a second import even without an ISBN. Rows without the source ID get a UUID v4 |
+| ISBN | The first candidate that is a valid ISBN after removing `=`, `"`, and whitespace (Goodreads writes `="…"`), stored with `normalizeIsbn`. None → null |
+| Dates | `yyyy-m-d` or `yyyy/m/d`, optionally followed by a space or `T` and `h:mm` or `h:mm:ss`. Nonexistent dates such as `0000-00-00` are null. A finish date ignores the time; the created time is read as the device's local time and converted to UTC (0:00 without a time). No created time → the import time |
+| Tags | Duplicates by `tagKey` are removed, keeping the first spelling |
+| Rating | An integer 1–5 becomes an Impressions note `importRatingNote(source, rating)` (e.g. "Goodreadsの評価：★4" and "ブクログの評価：★4" in Japanese, "Booklog rating: ★4" in English; written in the display language at import time). 0, blank, and out-of-range values give no note |
+| Notes | Created time = the import time. Notes whose text is blank after conversion are dropped |
+| Applying | `runImport` offers only `ImportMode.merge`, then `applyImport` ([5.9](#59-import)): skipped when the uuid or the ISBN matching key already exists. Covers, translator, supervisor, edition, and progress are not set |
+
+**Goodreads columns**
+
+| Column | Colophon |
+|---|---|
+| `Book Id` | Book ID (above) |
+| `Title` | Title |
+| `Author`, `Additional Authors` (comma-separated) | Author (joined with `, `) |
+| `Publisher` | Publisher |
+| `ISBN13`, then `ISBN` | ISBN |
+| `Exclusive Shelf` | Status: `read` → finished, `currently-reading` → reading, `to-read` → unread, `did-not-finish` / `dnf` / `abandoned` (any case; `_goodreadsStoppedShelves`, names often used for abandoned books, not standard Goodreads shelves) → stopped, anything else → unset |
+| `Bookshelves` (comma-separated) and `Exclusive Shelf` | Tags. The standard shelves `read`, `currently-reading`, `to-read`, `did-not-finish` (`_goodreadsStatusShelves`, in any case) are never tags, except that `to-read` books get the tag `to-read` (so that "want to read" stays distinguishable from "owned, not read yet"). Any other exclusive shelf made by the user (including `dnf`, `abandoned`) is kept as a tag |
+| `Date Read` | Finish date (one) |
+| `Date Added` | Created time |
+| `My Rating` | Rating note |
+| `My Review` | Impressions note. The HTML is turned into text: `<br>` → line break, other tags removed, `&lt;` `&gt;` `&quot;` `&#39;` `&nbsp;` and numeric references (`&#8217;`, `&#x41;`) decoded, `&amp;` last |
+| `Private Notes` | Memo note |
+| Other columns | Not used |
+
+**Booklog columns**
+
+| Column | Colophon |
+|---|---|
+| `サービスID`, `アイテムID` | Book ID (above) |
+| `タイトル` | Title |
+| `作者名` | Author |
+| `出版社名` | Publisher |
+| `13桁ISBN`, then `アイテムID` (for books usually an ISBN-10, the Amazon product number) | ISBN |
+| `読書状況` | Status: `読み終わった` → finished, `いま読んでる` → reading, `積読` → unread, `読みたい` → unread with the tag `読みたい`, anything else → unset |
+| `タグ` | Tags, split on commas, `、`, and whitespace |
+| `読了日` | Finish date |
+| `登録日時` | Created time |
+| `評価` | Rating note |
+| `レビュー` | Impressions note |
+| `読書メモ(非公開)`, `非公開メモ`, `読書メモ` (the first with a value) | Memo note |
+| `カテゴリ`, `発行年`, `ジャンル`, `ページ数`, `価格` | Not used |
+
+Column order assumed without a header row (`_booklogColumns`): `サービスID`, `アイテムID`, `13桁ISBN`, `カテゴリ`, `評価`, `読書状況`, `レビュー`, `タグ`, `読書メモ(非公開)`, `登録日時`, `読了日`, `タイトル`, `作者名`, `出版社名`, `発行年`, `ジャンル`, `ページ数`, `価格` (the last columns may be missing; a real export has 17 columns up to `ページ数`, and `ジャンル` holds values such as 本 (book) and 電子書籍 (e-book)).
+
+**What a real Booklog export showed** (2026-12-10): the import was first written from publicly available descriptions and later checked against a real export file. Besides the real shape, the code still accepts the other shapes the public descriptions suggested.
+
+| Item | Real export | How the code handles it |
+|---|---|---|
+| Header row | None. 17 columns, all quoted with `"…"` (no `価格` column) | Reads by the column order above. A recognized header row is read by name, and the memo column is looked up under three names |
+| Encoding and line breaks | Shift_JIS (CP932). CRLF both between rows and inside fields | Decoded with `decodeTextFile`; CRLF becomes LF |
+| Dates | `2026-12-08 17:57:14`. The finish date also has a time, such as `2026-12-10 00:00:00`, or is empty | Read as `yyyy-mm-dd` with a time. `yyyy/mm/dd` and `0000-00-00` (treated as empty) are also accepted |
+| Tag separator | Commas (`古典,中国古典`) | Splits on commas, `、`, and whitespace (a tag containing a space is therefore split) |
+| Rating | `0` when unrated | 0 makes no note |
+| E-books | `サービスID` 7, an `アイテムID` that is not an ISBN (e.g. `044909`), and an empty `13桁ISBN` | No ISBN |
+| Characters outside Shift_JIS | 髙 appears as `?` (0x3F) | Cannot be restored because the original is not in the CSV; the user corrects it after importing |
+
+`test/csv_import_test.dart` has a test in the same shape as the real export.
+
+**CP932 table**: `tool/cp932/generate.py` decodes every double-byte code (lead bytes 0x81–0x9F and 0xE0–0xFC, trail bytes 0x40–0xFC) with Python's `cp932` codec and writes `cp932DoubleByteTable` (189 characters per lead byte; unassigned codes are U+FFFD) to `lib/services/cp932_table.dart`. Rerun it only if the table needs to be rebuilt; the generated file is committed.
+
+### 5.19 Bulk tag editing
+
+**Selection mode** (`BookSelection`; SC-02 and SC-05 each hold one)
+
+| Action | Processing |
+|---|---|
+| Click (`handleTap(id, order)`) | With Shift held and the anchor shown, `selectRange` (adds the books from the anchor to the clicked one; the anchor does not change). In selection mode, or with Ctrl, ⌘, or Shift held, `toggle` (the clicked book becomes the anchor). Otherwise returns false and the screen opens the book. Modifier keys are read from `HardwareKeyboard.instance` |
+| Long-press, right-click | `startOrToggle` (same as `toggle`). The title list's `ListTile` does not receive right-clicks, so an outer `GestureDetector.onSecondaryTap` handles them |
+| Ctrl/⌘+A, Esc | `CallbackShortcuts` in `SelectionScope` (only in selection mode). On entering selection mode, if focus is not inside it, its own `FocusNode` takes focus (on the search screen the input field disappears with the app bar, leaving focus nowhere) |
+| Back | `PopScope(canPop: !active)`. In selection mode it calls `clear` instead of closing the screen |
+| List changes | Books not among the shown ids (`order`) are removed with `retain` after the frame (listeners cannot be notified during build). The count and the books to edit come from `selectedIn(order)` (in display order) |
+
+**Applying** (`runBulkTagEdit(context, bookIds, {onChanged})`)
+
+```mermaid
+flowchart TB
+    start([Edit tags]) --> before[Read current tags<br/>with tagsOfBooks]
+    before --> dialog[SC-14 _BulkTagDialog<br/>choose a TagEdit per tag]
+    dialog -- Cancel --> stop([End. The selection stays])
+    dialog -- Apply --> current[Read again with tagsOfBooks<br/>to include sync while open]
+    current --> apply[applyTagEdits]
+    apply --> changed{Do any books'<br/>tags change?}
+    changed -- No --> nochange(["'No changes'"])
+    changed -- Yes --> save[replaceTags<br/>LibraryController.reload, onChanged]
+    save --> msg(["'Changed the tags of n books.' with Undo<br/>the screen leaves selection mode"])
+```
+
+- The dialog counts, per `tagKey`, how many selected books have each tag (`_holders`), which sets the checkbox value (all = true, none = false, some = null) and the cycle order when pressed (`_cycle`). It returns only the edits that change something (an added tag that some book lacks, a removed tag that some book has).
+- Enter in the input field (`_addInput`) sets an existing tag with the same `tagKey` to `add` (or leaves it as is if all books already have it); otherwise it adds a new tag at the top of the list and sets it to `add`.
+- Undo restores the previous tags (`previous`) with `replaceTags`, but only for books whose current tags are still the same as right after applying (`after`, compared with `sameTags`). Books changed again afterwards by another action or by sync are not restored.
+- The message uses `showMessage(actionLabel:, onAction:)`. With an action, a SnackBar does not close by itself by default (`persist`), so it sets `persist: false` and closes after 8 seconds.
+
+### 5.20 Passage of the day
+
+`pickDailyPassage(candidates, date, {skip})` chooses as follows (candidates are in the `uuid` order of `favoriteNotes`).
+
+1. `day` = days from 2000-01-01 to `date`, `n` = number of candidates
+2. `position` = `day % n` (which day of the round), `round` = `(day - position) / n` (which round)
+3. Shuffle 0..n-1 with Fisher–Yates, using Mulberry32 seeded with `round`
+4. Return the candidate at `(position + skip) % n` in the shuffled order
+
+- Within a round only `position` advances, so no candidate repeats. Each round has a different seed and therefore a different order.
+- Instead of `Random` from `dart:math`, Mulberry32 is written here. `Random` does not promise the same sequence for the same seed across SDK versions, which would break keeping the same passage across computers and app versions. A test pins the results for fixed dates.
+- When candidates are added or removed, `n` and the order change, so the day's passage may change.
+- The card shows nothing (`SizedBox.shrink`) when it is off (`dailyPassage` is false), when `dailyPassageHiddenOn` is today, or when there are no candidates.
 
 ---
 
@@ -1692,6 +1994,7 @@ The scripts that build distribution packages (`build-installer.ps1`, `build-dmg.
 | SC-03 | Progress | Empty, or an integer 0–100 (non-digits cannot be typed) | `progressInvalid` |
 | SC-03 | Note page | Empty, or an integer ≥ 1 (non-digits cannot be typed) | `pageInvalid` |
 | SC-03 | ISBN | Empty, or a valid ISBN. Saving is allowed even if invalid (warning only) | `isbnInvalidWarning` (warning) |
+| SC-03 | ISBN (on saving) | Asks for confirmation if another book has the same ISBN (saving is allowed; for a registered book, only when the ISBN was changed) | `duplicateIsbnTitle`, `duplicateIsbnBody` (confirmation) |
 | SC-03 | Fetch from ISBN | Must be a valid ISBN | `isbnLookupInvalid` |
 | SC-06 | Tag name | Not empty, and not the same `tagKey` as another tag | `tagNameRequired`, `tagExists` |
 
@@ -1711,6 +2014,16 @@ Main messages (keys from `lib/l10n/app_en.arb`; English text shown).
 | `exportDone` / `exportFailed` / `exportEmpty` | Info / error / info | Exported. / Export failed. / There are no books to export. | Export completed, failed, or no books |
 | `importDone` | Info | Import finished. Added: {added} / Skipped: {skipped} | After import |
 | `importInvalidFile` / `importNewerVersion` / `importFailed` | Error | Not Colophon data / created by a newer version / cannot be imported | Import failures |
+| `importFoundCsv` | Info | {count} books were found in the {source} CSV. | Choosing the method for a CSV import |
+| `importCsvUnknown` | Error | This CSV is in neither the Goodreads nor the Booklog format. | `UnknownCsvException` |
+| `importRatingNote` | Note text | {source} rating: ★{rating} | Rating imported from CSV |
+| `exportNotesEmpty` | Info | This book has no notes to export. | "Export notes" for a book without notes |
+| `exportNotesSaveFirstTitle` / `exportNotesSaveFirstBody` / `exportNotesSaveAndExport` | Confirmation | Save before exporting? / You have changes that have not been saved. Only saved content is exported. / Save and export | "Export notes" with unsaved changes |
+| `exportNotesCount` | Info | No notes selected / {count} notes will be exported | SC-13 |
+| `duplicateIsbnTitle` / `duplicateIsbnBody` | Confirmation | A book with this ISBN already exists / “{title}” already has this ISBN. Save anyway? | Saving on SC-03 when another book has the same ISBN |
+| `selectionCount` | Info | {count} books selected | The selection-mode app bar |
+| `bulkTagsWillAdd` / `bulkTagsWillRemove` / `bulkTagsNoChange` | Info | Add “{tag}” to {count} books / Remove “{tag}” from {count} books / No changes | Changes on SC-14. "No changes" is also shown when no book changes at the moment of applying |
+| `bulkTagsDone` / `undo` | Info | Changed the tags of {count} books. / Undo | After bulk tag editing |
 | `genericError` | Error | Something went wrong. | Unexpected error while saving |
 | `deleteBookConfirm` / `deleteNoteConfirm` / `deleteTagConfirm` / `importReplaceConfirm` / `unsavedBody` | Confirmation | Delete "…"? etc. | Before irreversible actions |
 | `askAddReadDateBody` | Confirmation | Add today ({date}) as a date you finished this book? | When the status changes to Finished |
@@ -1741,8 +2054,10 @@ Main messages (keys from `lib/l10n/app_en.arb`; English text shown).
 | `LookupException` | `IsbnLookupService.lookup` | `BookEditScreen._lookupIsbn` | `lookupFailed` |
 | `InvalidBackupException` | `readBackup` and friends | `runImport` | `importInvalidFile` |
 | `NewerBackupException` | `readBackup` and friends | `runImport` | `importNewerVersion` |
+| `UnknownCsvException` | `readCsvImport` | `runImport` | `importCsvUnknown` |
 | Other exceptions | Reading / applying | `runImport` | `importFailed` (changes already rolled back) |
 | Exceptions | Building / saving an export | `runExport` | `exportFailed` |
+| Exceptions | Building / saving the notes export | `runNoteExport` | `exportFailed` |
 | User cancels | File open / save dialogs | Each caller | Nothing |
 | `GoogleSignInException` | `LoopbackSignIn`, `GoogleAuthService` (sign-in) | `syncSignInFlow` | Nothing for `cancelled`; `syncSignInDenied` for `denied`; `syncSignInFailed` otherwise. Returns to signed out |
 | `SyncException` | `SyncEngine.sync` (classified as in [5.16.9](#5169-error-classification-and-user-facing-handling)) | `SyncController._run` | Kept in `lastFailure` and shown in red in the sync section; also in a snack bar for "Sync now". Temporary failures are retried automatically |
@@ -1766,6 +2081,8 @@ Expected business situations (not found, invalid input, duplicates, etc.) are no
 | `colorTheme` | String | `leather` | Color theme (`leather`/`forest`/`ocean`/`rose`/`monochrome`/`universal`) |
 | `themeMode` | String | `system` | Brightness (`system`/`light`/`dark`) |
 | `exportTextWithCovers` | bool | false | Whether text export includes covers (last choice) |
+| `dailyPassage` | bool | false | Whether to show the passage of the day above the library |
+| `dailyPassageHiddenOn` | String | none | The day the passage of the day was hidden with "Hide for today" (`yyyy-MM-dd`) |
 
 The sync record (whether this device has synced, the last sync time, the difference from the server time) is not stored in settings but in `sync-state.json` in the same folder as the library ([5.16.11](#51611-files-on-the-device)). In builds given the development option `COLOPHON_DATA_DIR`, keys are prefixed with `colophon-dev-{folder name}.` ([5.16.12](#51612-build-time-configuration-and-development-libraries)).
 
@@ -1773,9 +2090,11 @@ The sync record (whether this device has synced, the last sync time, the differe
 
 | Name | Value | Location |
 |---|---|---|
-| `schemaVersion` | 4 | `app_database.dart` |
-| `backupFormatVersion` | 1 | `backup.dart` |
-| `syncFormatVersion` | 1 | `sync_snapshot.dart` |
+| `schemaVersion` | 5 | `app_database.dart` |
+| `backupFormatVersion` | 2 | `backup.dart` |
+| `syncFormatVersion` | 2 | `sync_snapshot.dart` |
+| Title length in file names (`fileNameStem`) | 60 characters | `backup.dart` |
+| Markdown cover folder (`markdownCoverDir`) | `covers` | `markdown_export.dart` |
 | Sync file names | `colophon-sync.json` (`syncSnapshotFileName`), `cover-{SHA-256}` (`syncCoverPrefix`) | `drive_store.dart` |
 | Sync attempts (`maxAttempts`) | 3 | `sync_engine.dart` |
 | Grace period for unused covers (`coverRetention`) | 7 days | `sync_engine.dart` |
@@ -1838,18 +2157,25 @@ Run with `flutter test` (271 tests as of 2026-10-15). Tests that use the databas
 | File | Target | Main checks |
 |---|---|---|
 | `test/isbn_test.dart` | `isbn.dart` | ISBN-10/13 validation, full-width digits and hyphens, X, matching key (null for invalid ISBNs) |
-| `test/repository_test.dart` | `BookRepository`, migration | Save and load, replacement of related data, deduplication, sort orders, deletion markers, revival, note IDs, tag management (including non-ASCII sameness), update time on tag changes, rollback of nested transactions, v1→v2, v2→v3, and v3→v4 migrations (cover SHA-256s filled in when sync data is built), rejecting newer versions, favorite notes (saving, immediate toggle, deleted notes excluded) |
+| `test/repository_test.dart` | `BookRepository`, migration | Save and load, replacement of related data, deduplication, sort orders, deletion markers, revival, note IDs, tag management (including non-ASCII sameness), update time on tag changes, rollback of nested transactions, v1→v2, v2→v3, v3→v4 (cover SHA-256s filled in when sync data is built), and v4→v5 migrations (books, notes, finish dates, and tags kept; Stopped can be saved), status sort with Stopped, rejecting newer versions, favorite notes (saving, immediate toggle, deleted notes excluded), finding books with the same ISBN (hyphens, ISBN-10 and 13, full-width digits, deleted and excluded books) |
 | `test/search_test.dart` | `searchBooks` | Case and width insensitivity, multi-word AND (across book fields and notes), search fields, ISBN hyphens, note categories (including none), favorites (combined with categories), status, tags (AND, full-width), finish date range |
-| `test/backup_test.dart` | `backup.dart` | ZIP layout, ZIP and SQLite round trips preserving every field, rejecting invalid files and newer formats, normalizing invalid values, text format (Japanese, English, sequence numbers, ★ for favorites), layout of the text + covers ZIP, cover file name rules, replace and add rules, deletion markers and revival, imported books and notes getting the import time as their update time |
+| `test/backup_test.dart` | `backup.dart` | ZIP layout, ZIP and SQLite round trips preserving every field, rejecting invalid files and newer formats, normalizing invalid values, the Stopped status and progress in round trips, text format (Japanese, English, sequence numbers, ★ for favorites), layout of the text + covers ZIP, cover file name rules, replace and add rules, deletion markers and revival, imported books and notes getting the import time as their update time |
 | `test/cover_image_test.dart` | `cover_image.dart` | Reduction conditions (2000 px, 2 MB), reduction turned off, thumbnail size, TIFF conversion, non-image data |
 | `test/isbn_lookup_test.dart` | `isbn_lookup.dart` | Query order by prefix, parsing real responses (2026-10) from every source (National Diet Library, Open Library, Library of Congress, BnF, German National Library), splitting the statement of responsibility and catalog creator entries, source fallback (`MockClient`), distinguishing network errors from "not found", User-Agent |
 | `test/theme_test.dart` | `app_theme.dart` | Contrast ratios for every theme × brightness, Monochrome uses only grays, status colors distinguishable under color-vision simulation, no duplicate icons ([5.12](#512-color-themes)) |
-| `test/widget_test.dart` | Screens | First-launch language selection, adding a book with only a title and the required check, saving with leftover tag text and an out-of-range progress value, when progress % is shown, switching views, switching and saving color theme and brightness, remembering "Include covers" for export, toggling favorites on the edit screen and in search results, viewer mode (initial mode, no empty fields or editing controls, ★ does not toggle, save / discard / cancel when switching, returning to the viewer after saving, staying in edit mode on validation errors, dates with the year), discard confirmation for unsaved changes |
+| `test/widget_test.dart` | Screens | First-launch language selection, adding a book with only a title and the required check, saving with leftover tag text and an out-of-range progress value, when progress % is shown (Reading and Stopped), Stopped between Reading and Finished in the status choices with progress kept, switching views, switching and saving color theme and brightness, remembering "Include covers" for export, toggling favorites on the edit screen and in search results, viewer mode (initial mode, no empty fields or editing controls, ★ does not toggle, save / discard / cancel when switching, returning to the viewer after saving, staying in edit mode on validation errors, dates with the year), discard confirmation for unsaved changes, the same-ISBN confirmation on saving (Cancel keeps editing, "Save" adds the book, no dialog for a unique, empty or invalid ISBN, and for a registered book only when the ISBN was changed) |
 | `test/settings_test.dart` | `SettingsController` | Defaults, saving and reloading every setting, resetting everything (`resetAll`), starting with corrupted saved values |
 | `test/google_auth_test.dart` | `google_auth.dart` | PKCE (matches the RFC 7636 example, code verifier characters), authorization URL (only `drive.appdata`, PKCE and `state`), parsing the redirect (`state` mismatch, denial, no code), loopback listener (127.0.0.1 only, ignoring favicon etc., cancelling), exchanging and saving the code, email address unavailable, corrupted saved value, sign-out (deletes even when the request fails), saved format round trip, no client ID |
-| `test/sync_test.dart` | `sync_plan.dart`, `sync_snapshot.dart`, sync parts of `BookRepository` | Merge rules (newer wins, ties, order of deletion and edit, per-note decisions, reviving notes deleted with their book, tag spelling, needed covers), the three first-sync methods (combining by ISBN, books without or with invalid ISBNs), sync data format (round trip, deleted books carry no title etc., correcting invalid values, unreadable records, newer versions), sync between two devices (covers, note order, tags, finish dates, separate notes, deletion, replacing covers, notes that arrive while the edit screen is open, covers that have not arrived) |
+| `test/sync_test.dart` | `sync_plan.dart`, `sync_snapshot.dart`, sync parts of `BookRepository` | Merge rules (newer wins, ties, order of deletion and edit, per-note decisions, reviving notes deleted with their book, tag spelling, needed covers), the three first-sync methods (combining by ISBN, books without or with invalid ISBNs), sync data format (round trip, deleted books carry no title etc., correcting invalid values, unreadable records, newer versions, the Stopped status and progress), sync between two devices (covers, note order, tags, finish dates, separate notes, deletion, replacing covers, notes that arrive while the edit screen is open, covers that have not arrived) |
 | `test/sync_engine_test.dart` | `SyncEngine`, `FileSyncStateStore`, `writeSyncBackup` | First device and empty device, not sending when unchanged, first-sync choice and backup, interruptions (taking in again, busy), two sync data files, newer or damaged sync data, covers missing in the cloud, unreadable records, server time correction, tidying up and restoring covers, edits during sync, failed backup, files that disappear after listing, error classification (403 reasons), saving the sync record, keeping 3 backups |
 | `test/sync_controller_test.dart` | `SyncController` (sign-in), sync section | Builds without settings, starting from a saved sign-in, browser sign-in (browser cannot open, cancel, denial), sign-out, sync section display and sign-out confirmation |
+| `test/sync_format_notice_test.dart` | `_SyncFormatNotice` | Shown once after migrating an earlier library while signed in, and not again when the screen is rebuilt; not shown when signed out; not shown without a migration |
 | `test/sync_ui_test.dart` | `SyncController` (sync), Settings screen | Recording the last sync time and notifying data changes, failure reasons, applying the saved server time difference at startup, signing out during a sync, unexpected failures, deleting backups, signing out erases the sync record, "Sync now" and failures in red, the first-sync dialog, scope of deleting all data ("this computer only"; for "every computer": deletion markers, books with future times, immediate cover deletion, nothing deleted with unreadable records or no connection) |
 | `test/auto_sync_test.dart` | Automatic sync, sync on exit, open book screen | Change notifications (not for sync writes), syncing at startup and after changes with extended and maximum delays, changes during a sync, not proceeding while a choice is pending, sync on exit, retrying temporary failures and not retrying others, sign-out cancels the schedule, SC-12 display and "Close without syncing", refreshing a book changed by sync, closing a book deleted on another computer and not reviving it on save |
+| `test/note_export_test.dart` | `exportNotesText`, `fileNameStem`, notes export on SC-03 | Title, author, and translator at the top and chosen notes separated by blank lines, no author/translator lines when empty, file name rules (forbidden characters, trailing periods, leading period, Windows reserved names), filtering by category and ★ and the file name `title_Notes.txt`, no export with every category unchecked, a book without notes, saving unsaved changes first, cancelling the save confirmation |
+| `test/markdown_export_test.dart` | `markdown_export.dart` | Front matter and body, cover links with `(` and `)` encoded, no progress outside Reading and Stopped, one file per book with covers in `covers/` and numbering for same names (including names differing only in case) |
+| `test/csv_import_test.dart` | `csv_import.dart`, `text_encoding.dart`, CSV import screen | CSV parsing (quotes, line breaks, `""`, CRLF, a `"` inside an unquoted field, last line without a line break), UTF-8 with and without BOM and Shift_JIS (Windows extended characters), Goodreads (every mapped field, shelves to statuses and tags, user-made exclusive shelves, CRLF and character references in reviews, empty reviews, rating note language, no duplicates on a second import), Booklog (positional Shift_JIS without a header, the real export's shape (all quoted, 17 columns, CRLF inside fields, comma-separated tags, "?", e-books), header in another order with UTF-8 BOM, English service name), rejecting other CSVs, the import dialog offering only "Add" |
+| `test/bulk_tags_test.dart` | `bulk_tags.dart` | How edits are applied (added at the end, unchanged books left out, leave as is), tags that differ only in case or full-width/half-width, `sameTags` |
+| `test/bulk_tag_edit_test.dart` | Selection mode, SC-14 | Long-press, Ctrl/Shift-click, Ctrl+A, Esc, ×, Back; right-click and marks in the cover grid; the three checkbox states and cycle order; filtering and new tags; Apply and Cancel; Undo (books changed elsewhere in the meantime are not restored); editing from search results and reloading |
+| `test/daily_passage_test.dart` | `daily_passage.dart`, `DailyPassageCard` | Same passage on the same day, no repeats within a round, how "Another passage" advances, pinned results for fixed dates, hidden by default, source shown and Open book, nothing shown without favorites, Hide for today (still hidden after restart, shown the next day), the switch in Settings, reloading after a favorite is removed in the search results |
 | `test/helpers.dart` / `test/sync_fakes.dart` | — | Creating a test DB and sample books / fakes for sync tests (sign-in, Drive, etc.) |

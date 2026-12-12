@@ -4,7 +4,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| 対象 | Colophon 1.2.0（DB スキーマ v4／エクスポート形式 v1／同期データ形式 v1） |
+| 対象 | Colophon 1.4.0（DB スキーマ v5／エクスポート形式 v2／同期データ形式 v2） |
 | 文書の位置づけ | [基本設計書](basic-design.ja.md) で定めた機能を、どのクラス・メソッド・SQL で実現しているかを記す |
 | 作成日 | 2026-10-14 |
 
@@ -24,6 +24,13 @@
 | 1.9 | 2026-10-16 | 対象のバージョンを 1.1.0 に更新 |
 | 1.10 | 2026-10-18 | 一覧の並べ替えにステータス順（`BookSort.statusAscending`・`statusDescending`）を追加（一覧の取得の SQL） |
 | 1.11 | 2026-10-18 | 対象のバージョンを 1.2.0 に更新 |
+| 1.12 | 2026-12-08 | ステータス「中断」を追加（`ReadingStatus.stopped`・`hasProgress`。移行中は外部キーを止めるスキーマ v5（[4.3](#43-スキーマの移行)）、ステータス順の並べ替え、ステータスの色とアイコン（[5.12](#512-配色テーマ)）、エクスポート形式 v2 と同期データ形式 v2（[5.16.2](#5162-同期データの形式)））。1冊分のノートの書き出し（[5.17](#517-ノートの書き出し)）、Markdown のエクスポート（[5.8](#58-エクスポート)）、Goodreads・ブクログの CSV の取り込み（[5.18](#518-goodreadsブクログの-csv-の取り込み)）、前の版から更新したときにほかのパソコンの更新を促す知らせ（`_SyncFormatNotice`）を追加。関連するファイル・クラス・メッセージ・定数・テストを更新 |
+| 1.13 | 2026-12-08 | 対象のバージョンを 1.3.0 に更新 |
+| 1.14 | 2026-12-10 | ブクログの CSV を実際の書き出しファイルで確かめ、「確かめられていないこと」を「実際の書き出しで確かめたこと」に改めた（[5.18](#518-goodreadsブクログの-csv-の取り込み)）。`importRatingNote` の日本語を「{source}の評価」に改め、実際の書き出しと同じ形のテストを追加 |
+| 1.15 | 2026-12-11 | 書籍の保存で、同じ ISBN の書籍がほかにあれば確かめる `_confirmDuplicateIsbn` と `BookRepository.titlesWithSameIsbn` を追加（[5.2](#52-書籍の保存)）。関連するメッセージ・入力チェック・テストを更新 |
+| 1.16 | 2026-12-11 | タグの一括編集を追加（`BookSelection`・`SelectionScope`・`runBulkTagEdit`・`_BulkTagDialog`・`applyTagEdits`・`BookRepository.tagsOfBooks`／`replaceTags`。[5.19](#519-タグの一括編集)）。`showMessage` に操作ボタン（「元に戻す」）を付けられるようにした。関連するメッセージ・テストを追加 |
+| 1.17 | 2026-12-11 | 今日の一節を追加（`pickDailyPassage`・`DailyPassageCard`・`BookRepository.favoriteNotes`・`FavoriteNote`、`SettingsController.dailyPassage`／`dailyPassageHiddenOn`。[5.20](#520-今日の一節)）。検索結果でお気に入りを切り替えたら書籍一覧も読み直すようにした |
+| 1.18 | 2026-12-12 | 対象のバージョンを 1.4.0 に更新（1.3.0 は公開せず、その内容も 1.4.0 に含める） |
 
 ## 目次
 
@@ -65,7 +72,7 @@
 | ハッシュ | `crypto` | ^3.0.7 | 書影の SHA-256、PKCE のコードチャレンジ、テスト用の Drive の MD5 |
 | XML | `xml` | ^7.1.0 | 国立国会図書館サーチの応答の解析 |
 | 文字正規化 | `unorm_dart` | ^0.3.3 | NFKC 正規化（全角・半角の同一視） |
-| ID | `uuid` | ^4.6.0 | 書籍・ノートの ID（UUID v4） |
+| ID | `uuid` | ^4.6.0 | 書籍・ノートの ID（UUID v4。CSV から取り込んだ書籍は、書き出し元の ID から作る UUID v5） |
 | その他 | `intl`、`path`、`path_provider`、`package_info_plus`、`flutter_localizations` | | 多言語・パス操作・保存先の取得・バージョン表示 |
 
 ### 1.2 設計上の決まりごと
@@ -91,15 +98,21 @@
 | パス | 主な内容 |
 |---|---|
 | `lib/main.dart` | 起動処理。DB を開き、失敗時は起動エラー画面を出す。同期の部品（`SyncController`・`SyncEngine` など）を組み立てる。開発用の `COLOPHON_DATA_DIR`（[5.16.12](#51612-ビルド時の設定と開発用の本棚)） |
-| `lib/app.dart` | `ColophonApp`。Provider の構成、テーマ、言語、最初の画面の決定。終了前の同期（`_SyncBeforeExit`。SC-12） |
-| `lib/models/book.dart` | `ReadingStatus`、`NoteCategory`、`LocalDate`、`Note`、`Book`、`BookSummary`、`TagUsage` |
+| `lib/app.dart` | `ColophonApp`。Provider の構成、テーマ、言語、最初の画面の決定。終了前の同期（`_SyncBeforeExit`。SC-12）、同期データ形式の更新の知らせ（`_SyncFormatNotice`） |
+| `lib/models/book.dart` | `ReadingStatus`、`NoteCategory`、`LocalDate`、`Note`、`Book`、`BookSummary`、`TagUsage`、`FavoriteNote` |
 | `lib/data/app_database.dart` | スキーマ定義、移行（`migrate`）、接続の初期設定 |
 | `lib/data/book_repository.dart` | `BookRepository`（書籍・ノート・読了日・タグの読み書き） |
 | `lib/services/isbn.dart` | ISBN の正規化・検証・同一判定キー |
 | `lib/services/isbn_lookup.dart` | `IsbnLookupService`、応答の解析、責任表示の振り分け |
 | `lib/services/cover_image.dart` | 書影の検証・縮小・形式変換・サムネイル作成 |
 | `lib/services/search.dart` | 検索条件・検索処理・文字の正規化・タグの同一判定キー |
-| `lib/services/backup.dart` | エクスポート（テキスト・ZIP・SQLite）とインポート |
+| `lib/services/bulk_tags.dart` | タグの一括編集の計算（`TagEdit`・`applyTagEdits`・`sameTags`） |
+| `lib/services/daily_passage.dart` | 今日の一節の選び方（`pickDailyPassage`）と今日の日付（`dailyPassageToday`） |
+| `lib/services/backup.dart` | エクスポート（テキスト・ZIP・SQLite・1冊分のノート）とインポート、書籍名からのファイル名（`fileNameStem`） |
+| `lib/services/markdown_export.dart` | Markdown のエクスポート（1冊1ファイル、ZIP） |
+| `lib/services/csv_import.dart` | Goodreads・ブクログの CSV の読み込み（`readCsvImport`・`parseCsv`・`CsvSource`） |
+| `lib/services/text_encoding.dart` | テキストファイルの文字コードの読み分け（UTF-8。UTF-8 として読めなければ Windows の Shift_JIS（CP932）） |
+| `lib/services/cp932_table.dart` | CP932 の2バイト文字の表（`tool/cp932/generate.py` で生成。手で編集しない） |
 | `lib/services/app_clock.dart` | `AppClock`（記録時刻。サーバー時刻との差で補正した現在時刻） |
 | `lib/services/google_auth.dart` | Google ログイン（PKCE・ループバックでの待ち受け・トークンの交換と保存・ログアウト） |
 | `lib/sync/sync_snapshot.dart` | 同期データの形式（`SyncSnapshot`・`SyncBook`・`SyncNote`・`SyncCover`） |
@@ -118,14 +131,18 @@
 | `lib/ui/app_theme.dart` | 配色テーマ（`buildTheme`）、ステータスの色（`StatusColors`）とアイコン（`statusIcon`） |
 | `lib/ui/language_select_screen.dart` | SC-01 言語選択 |
 | `lib/ui/book_list_screen.dart` | SC-02 書籍一覧 |
-| `lib/ui/book_edit_screen.dart` | SC-03 書籍の表示・登録・編集（モードの切り替えと編集モード） |
+| `lib/ui/daily_passage_card.dart` | SC-02 の今日の一節のカード（`DailyPassageCard`） |
+| `lib/ui/book_edit_screen.dart` | SC-03 書籍の表示・登録・編集（モードの切り替え、編集モード、「ノートを書き出す」ボタン） |
 | `lib/ui/book_viewer.dart` | SC-03 のビューアモード（`BookViewer`） |
 | `lib/ui/isbn_lookup_dialog.dart` | SC-04 ISBN 取得結果 |
 | `lib/ui/search_screen.dart` | SC-05 検索 |
 | `lib/ui/tag_manager_screen.dart` | SC-06 タグ管理 |
 | `lib/ui/settings_screen.dart` | SC-07 設定（すべてのデータの削除の範囲を含む） |
 | `lib/ui/sync_settings.dart` | SC-07 の同期欄、SC-10 Google ログイン、SC-11 初めての同期 |
-| `lib/ui/data_transfer.dart` | SC-08 エクスポート／SC-09 インポートの操作の流れ |
+| `lib/ui/data_transfer.dart` | SC-08 エクスポート／SC-09 インポートの操作の流れ（Markdown のエクスポートと CSV の取り込みを含む） |
+| `lib/ui/note_export.dart` | SC-13 ノートの書き出し（`runNoteExport`・`_NoteExportDialog`） |
+| `lib/ui/book_selection.dart` | SC-02・SC-05 の選択モード（`BookSelection`・`selectionAppBar`・`SelectionScope`・`SelectionMark`）と SC-14 タグの一括編集（`runBulkTagEdit`・`_BulkTagDialog`） |
+| `tool/cp932/generate.py` | Python 標準の `cp932` コーデックから `lib/services/cp932_table.dart` を書き出す（リポジトリのルートで `python tool/cp932/generate.py`） |
 | `installer/` | 配布用パッケージの作成スクリプトと設定（Windows・macOS・Linux。[5.15](#515-すべてのデータの削除と配布用パッケージ)・[5.16.12](#51612-ビルド時の設定と開発用の本棚)） |
 
 ### 2.2 依存関係
@@ -133,8 +150,8 @@
 ```mermaid
 flowchart LR
     subgraph ui["ui（画面）"]
-        screens["各画面<br/>language_select / book_list /<br/>book_edit / search /<br/>tag_manager / settings"]
-        dialogs["isbn_lookup_dialog<br/>data_transfer"]
+        screens["各画面<br/>language_select / book_list /<br/>book_edit / search /<br/>tag_manager / settings /<br/>daily_passage_card"]
+        dialogs["isbn_lookup_dialog<br/>data_transfer<br/>note_export<br/>book_selection"]
         syncui["sync_settings"]
         common["common"]
     end
@@ -148,7 +165,12 @@ flowchart LR
         lookup["isbn_lookup"]
         cover["cover_image"]
         search["search"]
+        bulktags["bulk_tags"]
+        passage["daily_passage"]
         backup["backup"]
+        markdown["markdown_export"]
+        csv["csv_import"]
+        textenc["text_encoding<br/>cp932_table"]
         auth["google_auth"]
         clock["app_clock"]
     end
@@ -167,8 +189,8 @@ flowchart LR
     models["models<br/>book.dart"]
     l10n["l10n<br/>AppLocalizations / labels"]
 
-    screens --> common & settings & library & search & cover & isbn & lookup
-    dialogs --> backup & lookup & repo
+    screens --> common & settings & library & search & cover & isbn & lookup & passage
+    dialogs --> backup & lookup & repo & markdown & csv & bulktags & library
     screens --> repo & syncctl & syncui & engine & plan & clock
     syncui --> syncctl & auth & engine & plan
     library --> repo
@@ -178,9 +200,12 @@ flowchart LR
     plan --> snapshot & isbn & search
     syncbackup --> repo & backup
     backup --> repo & appdb & cover & isbn & l10n & clock
+    markdown --> backup & cover & l10n
+    csv --> isbn & search & clock & textenc & l10n
     repo --> appdb & isbn & search & clock
     repo -.-> snapshot
     lookup --> isbn
+    bulktags --> search
     screens --> l10n
     ui & state & services & data & sync --> models
     models -.-> clock
@@ -216,6 +241,8 @@ classDiagram
         +ColorThemeId colorTheme
         +ThemeMode themeMode
         +bool exportTextWithCovers
+        +bool dailyPassage
+        +LocalDate? dailyPassageHiddenOn
         +previewLanguage(code)
         +setLanguage(code) Future
         +setAutoResize(value) Future
@@ -223,6 +250,8 @@ classDiagram
         +setSort(value) Future
         +setColorTheme(value) Future
         +setThemeMode(value) Future
+        +setDailyPassage(value) Future
+        +hideDailyPassage(day) Future
         +setExportTextWithCovers(value) Future
         +resetAll() Future
         +initialLanguageFor(deviceLocale)$ String
@@ -248,10 +277,14 @@ classDiagram
         +wipeAllData()
         +tagNames() List~String~
         +listTags() List~TagUsage~
+        +favoriteNotes() List~FavoriteNote~
         +renameTag(id, newName, at) bool
         +deleteTag(id, at)
+        +tagsOfBooks(ids) Map
+        +replaceTags(tagsByBook, at) int
         +existingUuids() Set~String~
         +existingIsbnKeys() Set~String~
+        +titlesWithSameIsbn(isbn, excludeId) List~String~
         +setNoteFavorite(noteUuid, favorite, at) bool
         +exportSyncSnapshot() SyncSnapshot
         +coverByHash(hash) SyncCover?
@@ -311,8 +344,10 @@ classDiagram
         unset
         unread
         reading
+        stopped
         finished
         +String code
+        +bool hasProgress
         +fromCode(code)$ ReadingStatus
     }
     class NoteCategory {
@@ -386,16 +421,24 @@ classDiagram
         +String name
         +int bookCount
     }
+    class FavoriteNote {
+        +int bookId
+        +String title
+        +String? author
+        +Note note
+    }
     Book "1" *-- "0..*" Note
     Book "1" *-- "0..*" LocalDate : readDates
     Book --> ReadingStatus
     Note --> NoteCategory
+    FavoriteNote --> Note
     BookSummary --> ReadingStatus
 ```
 
 | クラス | 補足 |
 |---|---|
 | `ReadingStatus.fromCode` | 未知のコード・null は `unset` |
+| `ReadingStatus.hasProgress` | `reading` と `stopped` で true（進捗%を表示・入力するステータス）。編集画面・`StatusBadge`・テキストと Markdown のエクスポートで使う |
 | `NoteCategory.fromCode` | 未知のコード・null は null（分類なし） |
 | `LocalDate.tryParse` | `yyyy-MM-dd` 以外、実在しない日付（例 2026-02-30）は null |
 | `Note` | `uuid` 省略時は UUID v4 を生成。`createdAt` 省略時は `AppClock.now()`。`updatedAt` 省略時は `createdAt`（それも省略時は `AppClock.now()`） |
@@ -410,19 +453,19 @@ classDiagram
 
 | 要素 | 内容 |
 |---|---|
-| `schemaVersion` | 現在のスキーマバージョン（4） |
+| `schemaVersion` | 現在のスキーマバージョン（5） |
 | `openAppDatabase(path)` | ファイルを開いて `prepareDatabase` |
 | `openInMemoryDatabase()` | メモリ上の DB（テスト用） |
 | `prepareDatabase(db)` | `PRAGMA foreign_keys = ON`、`PRAGMA busy_timeout = 3000` の後に `migrate` |
 | `readSchemaVersion(db)` | `PRAGMA user_version` を返す |
-| `migrate(db, {target})` | 現在のバージョンから `target`（既定は最新）まで順に移行。DB の方が新しければ `NewerSchemaException` |
+| `migrate(db, {target})` | 現在のバージョンから `target`（既定は最新）まで順に移行。移行中は外部キーを止める（[4.3](#43-スキーマの移行)）。DB の方が新しければ `NewerSchemaException` |
 | `NewerSchemaException` | 新しいアプリで作られた DB。開かずに案内する |
 
 #### `BookRepository`（`lib/data/book_repository.dart`）
 
 | メソッド | 処理 |
 |---|---|
-| `onChanged` | 利用者の操作でデータが変わったときに呼ぶコールバック（自動同期の予約に使う。`main` で `SyncController.notifyLocalChange` を設定）。`saveBook`・`setNoteFavorite`・`deleteBook`・`deleteAllBooks`・`renameTag`・`deleteTag` が呼ぶ。同期での書き込み（`applySync`）と `wipeAllData` では呼ばない |
+| `onChanged` | 利用者の操作でデータが変わったときに呼ぶコールバック（自動同期の予約に使う。`main` で `SyncController.notifyLocalChange` を設定）。`saveBook`・`setNoteFavorite`・`deleteBook`・`deleteAllBooks`・`renameTag`・`deleteTag`・`replaceTags` が呼ぶ。同期での書き込み（`applySync`）と `wipeAllData` では呼ばない |
 | `transaction(action)` | `BEGIN`〜`COMMIT`。例外時は `ROLLBACK` して再送出。すでにトランザクション中（`db.autocommit == false`）なら外側にまとめる |
 | `countBooks()` | 削除済みでない書籍の件数 |
 | `listSummaries({sort})` | 一覧用の書籍。読了回数はサブクエリで数える。並び順は `recent`=`created_at DESC, id DESC`、`title`=`title COLLATE NOCASE, id` |
@@ -436,8 +479,12 @@ classDiagram
 | `listTags()` | タグと付いている冊数 |
 | `renameTag(id, newName, {at})` | 同じ `name_key` の別タグがあれば false。そのタグが付いた書籍の `updated_at` を更新してから改名 |
 | `deleteTag(id, {at})` | そのタグが付いた書籍の `updated_at` を更新してから削除（`book_tags` は外部キーで連動削除） |
+| `tagsOfBooks(ids)` | 渡した書籍のうち削除済みでないものについて、書籍の id → タグ名の一覧（タグのない書籍は空の一覧）。存在しない id は含めない |
+| `favoriteNotes()` | 本文（前後の空白を除く）のあるお気に入りのノートと、その書籍の id・書名・著者（今日の一節の候補）。削除済みのノートと削除済みの書籍のノートは含めない。ノートの `uuid` の順（パソコン間で同じ順にするため） |
+| `replaceTags(tagsByBook, {at})` | 書籍ごとにタグを渡された内容に置き換える（タグの一括編集とその取り消し。[5.19](#519-タグの一括編集)）。1トランザクションで、書籍ごとに `updated_at` を `at` にし（削除済み・存在しない書籍は更新件数が0になるので飛ばす）、`book_tags` を消して付け直す。最後に使われなくなったタグを消し、`onChanged` を1回呼ぶ。置き換えた冊数を返す |
 | `existingUuids()` | 削除済みでない書籍の uuid の集合（インポートの重複判定用） |
 | `existingIsbnKeys()` | 削除済みでない書籍の ISBN 同一判定キーの集合 |
+| `titlesWithSameIsbn(isbn, {excludeId})` | `isbnMatchKey` が `isbn` と同じで削除済みでない書籍の書名（id の順）。`excludeId` の書籍は除く。正しい ISBN でなければ空。保存されている ISBN の表記はそろっていない（ハイフン付き・10桁など）ため、SQL では絞らずに読み、同一判定キーで比べる |
 | `setNoteFavorite(noteUuid, favorite, {at})` | ノート1件のお気に入りを切り替えてすぐ保存し、ノートとその書籍の `updated_at` を更新する。対象がない・削除済みなら false（[5.13](#513-ノートのお気に入り)） |
 | `exportSyncSnapshot()` | 削除済みの印も含めた全データを同期データ（`SyncSnapshot`）の形で取り出す。書影の中身は含めない。v4 より前に保存した書影の `cover_hash` が空なら、ここで計算して埋める（[5.16.2](#5162-同期データの形式)） |
 | `coverByHash(hash)` | `cover_hash` が一致する書影（中身・MIME タイプ・サムネイル）。なければ null |
@@ -522,6 +569,21 @@ classDiagram
 | `tagKey(name)` | 前後の空白を除いて `normalizeForSearch`。タグの同一判定とDBの `name_key` に使う |
 | `searchBooks(books, query)` | 検索本体（[5.7](#57-検索)） |
 
+#### `bulk_tags.dart`
+
+| 要素 | 内容 |
+|---|---|
+| `TagEdit` | `keep`（元のまま）／`add`（すべてに付ける）／`remove`（すべてから外す） |
+| `applyTagEdits(before, edits)` | 書籍ごとの今のタグ（`Map<int, List<String>>`）に付け外しを当て、タグが変わる書籍だけについて新しいタグを返す。付けるタグは、同じ `tagKey` のタグがなければ末尾に足す。外すタグは、`tagKey` が同じタグをすべて外す |
+| `sameTags(a, b)` | 2つのタグの組が、並び順と表記ゆれ（`tagKey`）を問わず同じか |
+
+#### `daily_passage.dart`
+
+| 要素 | 内容 |
+|---|---|
+| `pickDailyPassage(candidates, date, {skip})` | 候補から `date` の一節を選ぶ。候補がなければ null（[5.20](#520-今日の一節)） |
+| `dailyPassageToday` | 今日の日付を返す関数（既定は `LocalDate.today`。テストで差し替える） |
+
 #### `app_clock.dart`・`google_auth.dart`
 
 | 要素 | 内容 |
@@ -536,10 +598,12 @@ classDiagram
 
 | 要素 | 内容 |
 |---|---|
-| `backupFormatName` / `backupFormatVersion` / `backupJsonFileName` | `colophon` / `1` / `books.json` |
+| `backupFormatName` / `backupFormatVersion` / `backupJsonFileName` | `colophon` / `2` / `books.json`（ステータス「中断」を加えたときから 2。[5.9](#59-インポート)） |
 | `exportText(books, l, {now, coverPaths})` | テキスト形式（[5.8](#58-エクスポート)）。`coverPaths`（uuid → ZIP 内のパス）を渡すと書影の行を出す |
 | `exportTextWithCovers(books, l, {now})` | テキスト＋書影の ZIP（`colophon.txt` と `covers/`）。ZIP 作成は Isolate で実行 |
-| `coverFileName(number, book)` | 書影の画像ファイル名（`番号_書籍名.拡張子`） |
+| `coverFileName(number, book)` | 書影の画像ファイル名（`番号_書籍名.拡張子`。書籍名の部分は `fileNameStem` で作る） |
+| `fileNameStem(title)` | 書籍名から、どの OS でも使えるファイル名（拡張子なし）を作る（[5.8](#58-エクスポート)）。使える文字が残らなければ空文字 |
+| `exportNotesText(book, notes, l)` | 1冊分のノートのテキスト（[5.17](#517-ノートの書き出し)）。各ノートは `exportText` と共通の `_writeNote` で書く |
 | `exportZip(books, {now})` / `exportZipInBackground(books)` | ZIP 形式（後者は Isolate で実行） |
 | `exportSqlite(db)` | `VACUUM INTO` で一時ファイルに書き出してバイト列を返す |
 | `readBackup(bytes)` | 先頭バイトで形式を判定して読み込む（[5.9](#59-インポート)） |
@@ -548,11 +612,25 @@ classDiagram
 | `InvalidBackupException` / `NewerBackupException` | Colophon のデータでない／新しい形式 |
 | `ImportMode` | `replace`（すべて置き換え）／`merge`（追加） |
 
+#### `markdown_export.dart`・`csv_import.dart`・`text_encoding.dart`
+
+| 要素 | 内容 |
+|---|---|
+| `exportMarkdownZip(books, l)` | Markdown の ZIP。書籍ごとの `{stem}.md` と、`covers/` の書影（[5.8](#58-エクスポート)）。ZIP は別 Isolate で作る |
+| `bookMarkdown(b, l, {coverPath})` | 1冊分の Markdown（front matter と本文） |
+| `markdownCoverDir` | `covers` |
+| `readCsvImport(bytes, l, {now})` | Goodreads・ブクログの CSV を読み、`CsvImport(source, books)` を返す。どちらでもない CSV は `UnknownCsvException`（[5.18](#518-goodreadsブクログの-csv-の取り込み)） |
+| `readCsvImportInBackground(bytes, l)` | `readCsvImport` を `Isolate.run` で実行（画面を止めないため。画面側で直接 `Isolate.run` に渡すと、`BuildContext` などの送れない値まで送ろうとして失敗することがあるため、受け渡す値をここで限定する） |
+| `parseCsv(text)` | CSV のテキストを行と列に分ける（RFC 4180） |
+| `CsvSource` | `goodreads`／`booklog`。`label(l)` はサービス名（「Goodreads」。ブクログは `sourceBooklog` で、日本語では「ブクログ」） |
+| `decodeTextFile(bytes)` | UTF-8 の BOM を除いて UTF-8 として読み、読めなければ CP932 として読む（`decodeCp932`） |
+| `decodeCp932(bytes)` | ASCII、半角カタカナ（0xA1〜0xDF）、2バイト文字（`cp932DoubleByteTable`）を読む。読めないバイトは U+FFFD |
+
 ### 3.5 状態管理（state）
 
 | クラス | 保持するもの | 変更通知のタイミング |
 |---|---|---|
-| `SettingsController` | 表示言語（確定値と選択中のプレビュー値）、配色テーマ（`ColorThemeId`）、明るさ（`ThemeMode`）、書影の自動縮小、一覧の表示形式、並び順、テキストのエクスポートに書影を含めるか | 各 setter の呼び出し時（保存より先に通知） |
+| `SettingsController` | 表示言語（確定値と選択中のプレビュー値）、配色テーマ（`ColorThemeId`）、明るさ（`ThemeMode`）、書影の自動縮小、一覧の表示形式、並び順、テキストのエクスポートに書影を含めるか、今日の一節を出すかと「今日は閉じる」を押した日 | 各 setter の呼び出し時（保存より先に通知） |
 | `LibraryController` | 書籍一覧（`List<BookSummary>`）と並び順 | `reload()` の完了時、`sort` の変更時 |
 | `SyncController` | ログイン状態（`SyncAuthState`）、アカウントのメールアドレス、同期中か、最終同期日時、最後の失敗の理由、初めての同期の選択待ちか、同期によるデータの版（`dataRevision`）、自動同期の予約 | 状態の変化時、同期の開始時と終了時（[5.16.8](#5168-自動同期)） |
 
@@ -583,23 +661,29 @@ flowchart TB
 | クラス | 種類 | 主な責務 |
 |---|---|---|
 | `LanguageSelectScreen` | Stateful | 端末の言語から初期候補を決め、選択のたびに `previewLanguage`、続けるで `setLanguage` |
-| `BookListScreen` | Stateless | 一覧／格子の切り替え、並び替え、メニュー。`openBookEditor` で SC-03 を開く |
+| `BookListScreen` | Stateful | 一覧／格子の切り替え、並び替え、メニュー。`openBookEditor` で SC-03 を開く。`BookSelection` を持ち、選択モードではアプリバーを `selectionAppBar` に替えて＋ボタンを隠す（[5.19](#519-タグの一括編集)） |
+| `DailyPassageCard` | Stateful | SC-02 の今日の一節。`SettingsController` と `LibraryController` の変化で作り直し、そのたびに `favoriteNotes` を読んで `pickDailyPassage` で選ぶ。「ほかの一節」を押した回数（`_skip`）は日付が変わったら0に戻す。地は `surfaceContainerHigh`、左端に `primary` の幅4pxの帯（`Card` を `Clip.antiAlias` で切り抜き、中に `Border(left:)` の `DecoratedBox` を置く。角丸と左だけの枠線は `BoxDecoration` で同時に指定できないため） |
 | `BookEditScreen` | Stateful | 書籍1冊の表示・編集（下表）。登録済みはビューアモード、新規は編集モードで開く |
 | `BookViewer` | Stateless | ビューアモードの表示。保存済みの `Book` を受け取り、入力済みの項目だけを出す（[5.14](#514-ビューアモード)） |
 | `_NoteDraft` | 内部クラス | 編集中のノート1件（uuid・分類・お気に入り・ページと本文の入力欄）。`toNote(now)` で内容（お気に入りを含む）が変わったときだけ `updatedAt` を更新 |
 | `_NoteCard` | Stateless | ノート1件の入力欄と上下移動・削除ボタン。並べ替えても状態がずれないよう `ObjectKey(_NoteDraft)` を付ける |
 | `_TagEditor` | Stateful | タグ入力。`Autocomplete` に親の入力欄とフォーカスを渡す |
 | `showIsbnLookupDialog` | 関数＋Stateful | 反映する項目（`LookupField`）と値の Map を返す |
-| `SearchScreen` | Stateful | 検索対象の全書籍（画像なし）を保持し、条件の変更で `searchBooks` を実行 |
+| `SearchScreen` | Stateful | 検索対象の全書籍（画像なし）を保持し、条件の変更で `searchBooks` を実行。選択モードは書籍一覧と同じで、タグの一括編集とその取り消しの後に検索の対象を読み直す。検索結果でお気に入りを切り替えたら `LibraryController.reload` も呼ぶ（書籍一覧の今日の一節を合わせるため） |
 | `TagManagerScreen` | Stateful | `listTags` を表示し、改名・削除後に一覧と書籍一覧を再読み込み |
 | `SettingsScreen` | Stateless | 設定の変更。配色テーマは `_ThemeSwatch`（いまの明るさでの主色とステータスの色の見本）を並べて選ぶ。バージョンは `PackageInfo` から取得 |
-| `runExport` / `runImport` | 関数 | エクスポート・インポートの操作の流れ（[5.8](#58-エクスポート)・[5.9](#59-インポート)） |
+| `runExport` / `runImport` | 関数 | エクスポート・インポートの操作の流れ（[5.8](#58-エクスポート)・[5.9](#59-インポート)・[5.18](#518-goodreadsブクログの-csv-の取り込み)） |
+| `BookSelection` | ChangeNotifier | 選んだ書籍の id と、範囲選択の起点。`handleTap` で、クリックと修飾キーから選択の切り替え・範囲選択・書籍を開くかを決める |
+| `selectionAppBar` / `SelectionScope` / `SelectionMark` | 関数／Stateful／Stateless | 選択モードのアプリバー、キー操作（Esc・Ctrl／⌘＋A）と戻る操作、選んだかどうかの印 |
+| `runBulkTagEdit` / `_BulkTagDialog` | 関数＋Stateful | SC-14。付け外しを選んでもらい、保存して「元に戻す」付きのメッセージを出す |
+| `runNoteExport` / `_NoteExportDialog` | 関数＋Stateful | SC-13。1冊分のノートを選んでテキストに保存する（[5.17](#517-ノートの書き出し)） |
 | `deleteAllDataFlow` / `_deleteEverywhere` | 関数 | 「すべてのデータを削除」の二段階確認と実行（[5.15](#515-すべてのデータの削除と配布用パッケージ)）。ログイン中は削除する範囲（`_DeleteScope`）を選び、「すべてのパソコン」なら2回同期する |
 | `SyncSettingsSection` | Stateless | SC-07 の同期欄。`SyncController` の状態で表示を切り替える（[5.16.13](#51613-画面との連携)） |
 | `syncSignInFlow` / `_SignInDialog` | 関数＋Stateless | SC-10。ログインを始め、待っている間はリンクのコピーと中止ができるダイアログを出す。ログインできたら `syncNowFlow` |
 | `syncNowFlow` / `_FirstSyncDialog` | 関数＋Stateful | 今すぐ同期。`SyncNeedsFirstChoice` が返ったら SC-11 で方法を選んでもらい、`firstSync` を付けて同期し直す |
 | `_SyncBeforeExit` / `_ExitSyncDialog` | Stateful／Stateless | SC-12。`AppLifecycleListener.onExitRequested` で、未送信の変更があれば同期してから終了する（`app.dart`） |
-| `confirmDialog` / `showMessage` / `runWithProgress` | 関数 | 確認ダイアログ、下部のメッセージ、処理中ダイアログを出しながらの非同期処理 |
+| `_SyncFormatNotice` | Stateful | 同期データの形式が新しくなったことを知らせ、同期しているほかのパソコンの更新を促す（`app.dart`。[5.16](#516-google-ドライブ同期) の末尾） |
+| `confirmDialog` / `showMessage` / `runWithProgress` | 関数 | 確認ダイアログ、下部のメッセージ（`actionLabel`・`onAction` で操作ボタンを付けられる）、処理中ダイアログを出しながらの非同期処理 |
 | `FavoriteButton` | Stateless | ノートのお気に入りボタン（☆／★）。編集画面のノート欄と検索結果のノートで使う |
 | `CoverThumbnail` / `StatusBadge` / `ContentWidth` | Stateless | 書影（なければ仮表紙）、ステータス表示（`StatusColors` の色＋`statusIcon` のアイコン＋文字）、広い画面での最大幅 |
 
@@ -627,7 +711,7 @@ flowchart TB
 
 | 設定 | 値 | 目的 |
 |---|---|---|
-| `PRAGMA foreign_keys` | ON | 外部キー制約と連動削除を有効にする |
+| `PRAGMA foreign_keys` | ON（移行中だけ OFF。[4.3](#43-スキーマの移行)） | 外部キー制約と連動削除を有効にする |
 | `PRAGMA busy_timeout` | 3000（ミリ秒） | 別の接続が書き込み中でもすぐには失敗しない |
 | `PRAGMA user_version` | スキーマバージョン | 移行の要否の判定 |
 | ファイル | アプリ用フォルダの `colophon.db` | `path_provider` の `getApplicationSupportDirectory()`。開発用に `COLOPHON_DATA_DIR` を渡したビルドではそのフォルダ（[5.16.12](#51612-ビルド時の設定と開発用の本棚)） |
@@ -639,7 +723,7 @@ flowchart TB
 | 列 | 型 | NULL | 制約・既定値 | 内容 |
 |---|---|---|---|---|
 | `id` | INTEGER | | PRIMARY KEY | 端末内の連番 |
-| `uuid` | TEXT | 不可 | UNIQUE | 端末をまたぐ ID（UUID v4） |
+| `uuid` | TEXT | 不可 | UNIQUE | 端末をまたぐ ID（UUID v4。CSV から取り込んだ書籍は UUID v5） |
 | `title` | TEXT | 不可 | | 書籍名 |
 | `author` | TEXT | 可 | | 著者 |
 | `translator` | TEXT | 可 | | 翻訳者 |
@@ -647,7 +731,7 @@ flowchart TB
 | `publisher` | TEXT | 可 | | 出版社 |
 | `isbn` | TEXT | 可 | | ISBN（入力どおり） |
 | `edition` | TEXT | 可 | | 版数 |
-| `status` | TEXT | 不可 | 既定 `'unset'`、CHECK（4種のコード） | ステータス |
+| `status` | TEXT | 不可 | 既定 `'unset'`、CHECK（5種のコード: `unset`・`unread`・`reading`・`stopped`・`finished`） | ステータス（`stopped` は v5 から） |
 | `progress` | INTEGER | 可 | CHECK（0〜100） | 進捗 |
 | `cover` | BLOB | 可 | | 書影 |
 | `cover_type` | TEXT | 可 | | 書影の MIME タイプ |
@@ -714,7 +798,8 @@ flowchart LR
     v1 -- "v2 の ALTER 文と<br/>既存ノートへの uuid 付与" --> v2(["v2<br/>同期準備"])
     v2 -- "v3 の ALTER 文" --> v3(["v3<br/>ノートのお気に入り"])
     v3 -- "v4 の ALTER 文" --> v4(["v4<br/>書影の SHA-256"])
-    v4 -. "将来の版" .-> vn(["vN"])
+    v4 -- "v5 の books の作り直し" --> v5(["v5<br/>ステータス「中断」"])
+    v5 -. "将来の版" .-> vn(["vN"])
 ```
 
 | 版 | 内容 |
@@ -723,8 +808,10 @@ flowchart LR
 | v2 | `books.deleted_at`・`notes.uuid`・`notes.deleted_at` を追加。既存ノートに SQL で UUID v4 形式の値を振り、`notes_uuid` を作成 |
 | v3 | `notes.favorite`（既定 0）を追加。既存ノートはお気に入りなしになる |
 | v4 | `books.cover_hash` を追加。既存の書影の値は SQL では計算できないので空のまま移行し、同期データを作るとき（`exportSyncSnapshot`）に埋める |
+| v5 | `books.status` の CHECK 制約に `stopped` を加える。SQLite は既存の CHECK 制約を書き換えられないため、表を作り直す（SQLite 公式の「その他の表の変更」の手順）: 新しい制約で `CREATE TABLE books_v5` → 全列を並べて `INSERT INTO books_v5 (…) SELECT … FROM books`（id も写すので、ほかの表の外部キーはそのまま合う）→ `DROP TABLE books` → `ALTER TABLE books_v5 RENAME TO books` |
 
 - 各版の手順は1トランザクションで実行し、最後に `PRAGMA user_version = N` を設定する。失敗したら ROLLBACK してその版のまま。
+- `migrate` は、移行する版があるとき、最初の手順の前に外部キーを止め（`PRAGMA foreign_keys = OFF`）、`finally` で元の値に戻す。外部キーが有効なままだと、v5 の `DROP TABLE books` が先に `books` の全行を削除し、`ON DELETE CASCADE` でノート・読了日・タグの付け方まで消えてしまう。この設定はトランザクションの中では変えられない（無視される）ため、版ごとのトランザクションの外で切り替える。
 - 既存の版の SQL は書き換えない。変更は新しい版として `_migrations` に追加する。
 - DB の `user_version` がアプリの `schemaVersion` より大きければ `NewerSchemaException`（起動時は案内画面、インポート時は `NewerBackupException`）。
 
@@ -778,10 +865,10 @@ ORDER BY {並び順};
 |---|---|
 | `recent`（登録日の新しい順） | `b.created_at DESC, b.id DESC` |
 | `title`（書籍名順） | `b.title COLLATE NOCASE ASC, b.id ASC` |
-| `statusAscending`（未設定→読了） | ステータスの順位（unset=0, unread=1, reading=2, finished=3）`ASC` → 読書中は `COALESCE(progress, 0) ASC` → 読了は `last_read IS NULL ASC`（読了日なしを最後）, `last_read ASC` → `b.title COLLATE NOCASE ASC, b.id ASC` |
-| `statusDescending`（読了→未設定） | ステータスの順位 `DESC` → 読書中は `COALESCE(progress, 0) DESC` → 読了は `last_read IS NULL ASC`, `last_read DESC` → `b.title COLLATE NOCASE ASC, b.id ASC` |
+| `statusAscending`（未設定→読了） | ステータスの順位（unset=0, unread=1, reading=2, stopped=3, finished=4）`ASC` → 読書中・中断は `COALESCE(progress, 0) ASC` → 読了は `last_read IS NULL ASC`（読了日なしを最後）, `last_read ASC` → `b.title COLLATE NOCASE ASC, b.id ASC` |
+| `statusDescending`（読了→未設定） | ステータスの順位 `DESC` → 読書中・中断は `COALESCE(progress, 0) DESC` → 読了は `last_read IS NULL ASC`, `last_read DESC` → `b.title COLLATE NOCASE ASC, b.id ASC` |
 
-読書中・読了の条件は `CASE WHEN b.status = … THEN … END` で書き、ほかのステータスでは NULL（並びに影響しない）にする。並び方は `SettingsController` が列挙子の名前で保存する。
+読書中・中断と読了の条件は `CASE WHEN b.status IN ('reading', 'stopped') THEN … END`・`CASE WHEN b.status = 'finished' THEN … END` で書き、ほかのステータスでは NULL（並びに影響しない）にする。並び方は `SettingsController` が列挙子の名前で保存する。
 
 **タグの登録と対応付け**
 
@@ -843,6 +930,7 @@ sequenceDiagram
 
 1. `_closeIfDeletedElsewhere()`: 登録済みの書籍が同期でほかのパソコンから削除されていたら、知らせて画面を閉じ、保存しない（[5.16.13](#51613-画面との連携)）。
 2. `Form.validate()`（[6. 入力チェック](#6-入力チェック)）。NG なら終了。
+   - `_confirmDuplicateIsbn()`: ISBN の同一判定キー（`isbnMatchKey`）が編集前と同じなら何もしない（もともと重なっている書籍で、保存のたびに聞かないため）。違えば `BookRepository.titlesWithSameIsbn(ISBN, excludeId: 編集中の書籍の id)` で同じ ISBN の書籍を探し、あれば `confirmDialog`（`duplicateIsbnTitle`・`duplicateIsbnBody`（最初に登録した書籍の書名）、ボタン「保存」）。キャンセルなら終了（入力した内容のまま編集を続ける）。ダイアログを出している間に削除されていることがあるので、そのあと 1. をもう一度行う。
 3. `_commitPendingTag()`: タグ欄に残った文字を、同じ `tagKey` のタグがなければ追加。
 4. 進捗: `int.tryParse` の結果が 0〜100 ならその値、それ以外は null（非表示の欄に残った範囲外の値を捨てる）。
 5. ノート: 各 `_NoteDraft.toNote(now)` のうち `isEmpty` でないもの（`now` は `AppClock.now()`）。
@@ -995,12 +1083,13 @@ flowchart TD
 
 ### 5.8 エクスポート
 
-`runExport(context)` の流れ: 件数0なら案内して終了 → 形式を選ぶ（テキストの下の「書影も含める（ZIPで保存）」のチェックは `SettingsController.exportTextWithCovers` に即時保存し、次回も同じ状態で表示）→ 処理中ダイアログを出しながらデータを作る → `FilePicker.saveFile`（初期ファイル名 `colophon-yyyyMMdd-HHmm.{txt|zip|sqlite}`）→ 保存できたら「エクスポートしました」。データ作成・保存で例外があれば「エクスポートに失敗しました」。
+`runExport(context)` の流れ: 件数0なら案内して終了 → 形式を選ぶ（テキストの下の「書影も含める（ZIPで保存）」のチェックは `SettingsController.exportTextWithCovers` に即時保存し、次回も同じ状態で表示）→ 処理中ダイアログを出しながらデータを作る → `FilePicker.saveFile`（初期ファイル名 `colophon-yyyyMMdd-HHmm.{txt|zip|sqlite}`。Markdown は JSON の ZIP と見分けられるよう `colophon-markdown-yyyyMMdd-HHmm.zip`）→ 保存できたら「エクスポートしました」。データ作成・保存で例外があれば「エクスポートに失敗しました」。
 
 | 形式 | 作り方 |
 |---|---|
 | テキスト | `getAllBooks(withImages: false)` → `exportText` → UTF-8 |
 | テキスト＋書影 | `getAllBooks()` → `exportTextWithCovers`。書影のある書籍ごとに `coverFileName` でファイル名を決めて `covers/` に無圧縮で入れ、そのパスをテキストに書く。拡張子は `.zip` |
+| Markdown | `getAllBooks()` → `exportMarkdownZip`。書籍ごとの `{stem}.md`（deflate）と `covers/{stem}.{拡張子}`（無圧縮）。ZIP は別 Isolate で作る（形式は下記） |
 | ZIP | `getAllBooks()` → `exportZipInBackground`（処理中ダイアログを表示）。書影は無圧縮（`CompressionType.none`）、`books.json` は deflate、JSON はインデント2 |
 | SQLite | `exportSqlite(db)`: 一時フォルダへ `VACUUM INTO` → 読み込み → 一時フォルダを削除。削除済みの印の行も含む |
 
@@ -1028,9 +1117,11 @@ ISBN: 978-4-309-22671-2
   認知革命が転換点だった
 ```
 
-入力されている項目だけを出力する。書籍には通し番号（冊数に応じた桁数、最低3桁）を付ける。「書影」の行は、書影を含めて書き出したときの、書影のある書籍だけに出る。進捗は読書中で値があるときだけ付ける。日時は端末の時刻で表示する。
+入力されている項目だけを出力する。書籍には通し番号（冊数に応じた桁数、最低3桁）を付ける。「書影」の行は、書影を含めて書き出したときの、書影のある書籍だけに出る。進捗は読書中または中断（`hasProgress`）で値があるときだけ付ける。日時は端末の時刻で表示する。
 
 **書影のファイル名（`coverFileName`）**
+
+書籍名の部分は `fileNameStem(title)` で作る（Markdown のファイル名とノートの書き出しでも使う）。
 
 | 規則 | 例 |
 |---|---|
@@ -1039,9 +1130,50 @@ ISBN: 978-4-309-22671-2
 | 連続する空白は1つにし、前後の空白を除く | |
 | 書籍名は60文字まで（文字単位で切る） | |
 | 末尾のピリオド・空白を除く（Windows で使えないため） | `end...` → `003_end.jpg` |
+| 先頭のピリオドは `_` にする（macOS・Linux で隠しファイルになるため） | `.NET` → `005__NET.jpg` |
+| Windows の予約名（`CON`・`PRN`・`AUX`・`NUL`・`COM0`〜`COM9`・`LPT0`〜`LPT9`。大文字小文字を問わない）には `_` を足す（Windows では拡張子を付けても使えないため） | `con` → `006_con_.jpg`（stem は `con_`） |
 | 書籍名が空になったら番号だけ | `...` → `004.jpg` |
 
 番号が書籍ごとに違うので、同じ書籍名の本が複数あってもファイル名は重ならない。
+
+**Markdown の形式（`exportMarkdownZip`・`bookMarkdown`）**
+
+| 項目 | 規則 |
+|---|---|
+| ファイル名 | `{stem}.md`。`stem` は `fileNameStem(title)`（空なら `book`）。Windows・macOS は大文字と小文字を区別しないため、すでに使った stem（小文字にして比べる）には ` (2)`・` (3)`… を付ける |
+| 書影 | `covers/{stem}.{拡張子}`（`markdownCoverDir`）。書影のある書籍だけ |
+| front matter | `---` の行で挟む。項目名は表示言語によらず英語: `title`・`author`・`translator`・`supervisor`・`publisher`・`isbn`・`edition`（空なら省く）、`status`（コード。例 `stopped`）、`progress`（`hasProgress` で値があるときだけ）、`read_dates`（`yyyy-MM-dd` のリスト）、`tags`（リスト）、`cover`（ZIP 内のパス）、`created`・`updated`（ISO 8601、UTC）、`uuid`。文字列は JSON の文字列の書き方で書く（YAML としても正しく、記号で壊れない） |
+| 本文 | `# {書籍名}`、書影の `![{書影}](covers/…)`（パスの区切りごとにパーセント符号化し、リンクが切れないよう `(` `)` も符号化する）、`## {ノート}`、ノートごとの `### {通し番号}. {分類} p.{ページ} ★` の見出しと本文（本文が空なら省く）。`{}` の見出しは表示言語 |
+| 順番 | `getAllBooks()` の順（登録日時・id）。削除済みの書籍は含めない |
+
+```markdown
+---
+title: "サピエンス全史"
+author: "ユヴァル・ノア・ハラリ"
+translator: "柴田裕之"
+isbn: "978-4-309-22671-2"
+status: reading
+progress: 40
+tags:
+  - "歴史"
+cover: "covers/サピエンス全史.jpg"
+created: "2026-01-02T03:04:00.000Z"
+updated: "2026-10-14T02:58:00.000Z"
+uuid: "…"
+---
+
+# サピエンス全史
+
+![書影](covers/%E3%82%B5%E3%83%94%E3%82%A8%E3%83%B3%E3%82%B9%E5%85%A8%E5%8F%B2.jpg)
+
+## ノート
+
+### 1. 学び p.30 ★
+
+認知革命が転換点だった
+```
+
+Markdown のファイルはインポートでは読まない（インポートで読めるのは JSON 形式の ZIP・SQLite・CSV）。
 
 ### 5.9 インポート
 
@@ -1059,7 +1191,7 @@ ISBN: 978-4-309-22671-2
 |---|---|
 | ZIP として読めない・`books.json` がない・JSON として読めない | `InvalidBackupException` |
 | `format` が `colophon` でない、`books` が配列でない、`version` が整数でない | `InvalidBackupException` |
-| `version` が現在の形式より新しい | `NewerBackupException` |
+| `version` が現在の形式（2）より新しい | `NewerBackupException`。1.2.0 は 1 しか受け付けないので、2 のファイルは読み込まない（受け付けると `stopped` を `unset` として取り込んでしまう） |
 | 書籍の `title` が空・文字列でない | その書籍を読み飛ばす |
 | `uuid` がない | 新しい UUID を振る |
 | `status` が未知のコード | `unset` |
@@ -1078,7 +1210,7 @@ ISBN: 978-4-309-22671-2
 
 **反映（`applyImport`）**: 基本設計書 [8.5](basic-design.ja.md#85-インポート) の判定を1トランザクションで行う。書籍は `id` を持たない `Book` として `saveBook` に渡し、同じ uuid の削除済み書籍があれば復活させる。取り込む書籍とノートの `updatedAt` は `now`（既定は `AppClock.now()`）に置き換え、`createdAt` はファイルの値のままにする。「すべて置き換える」の `deleteAllBooks` にも同じ `now` を渡す。ファイルの更新日時のままだと、同期でクラウドに残っている内容の方が新しいと判定され、取り込んだ内容が元に戻されるため。`readZipBackup` で日時が読めない場合の「現在時刻」も `AppClock.now()` である。
 
-`runImport(context)` の画面側の流れ: ファイルを選ぶ（`zip`/`sqlite`/`sqlite3`/`db`）→ 処理中ダイアログを出しながら `readBackup` → 冊数を示して方法を選ぶ（0冊なら両方とも選べない）→ 置き換えで現在1冊以上なら確認 → `applyImport` → `LibraryController.reload()` → 結果を表示。
+`runImport(context)` の画面側の流れ: ファイルを選ぶ（`zip`/`sqlite`/`sqlite3`/`db`/`csv`）→ 名前が `.csv` で終わる（大文字小文字を問わない）なら処理中ダイアログを出しながら `readCsvImportInBackground`（[5.18](#518-goodreadsブクログの-csv-の取り込み)）、それ以外は同じく処理中ダイアログを出しながら `readBackup` → 冊数を示して方法を選ぶ（0冊なら両方とも選べない。CSV では書き出し元を示し（`importFoundCsv`）、「追加する」だけを出す）→ 置き換えで現在1冊以上なら確認 → `applyImport` → `LibraryController.reload()` → 結果を表示。
 
 ### 5.10 一覧の再読み込み
 
@@ -1107,20 +1239,22 @@ ISBN: 978-4-309-22671-2
 | `monochrome` | `fromSeed`（`#808080`、`DynamicSchemeVariant.monochrome`）。この変種でも赤のまま残るエラー系4色をグレーに置き換える | 固定（下表） |
 | `universal` | `fromSeed`（`#005AFF`＝CUD 推奨配色の青、`DynamicSchemeVariant.fidelity`：基準色を主色にほぼそのまま使う） | 固定（下表） |
 
-「配色から」は、未設定＝`surfaceContainerHighest`／`onSurfaceVariant`、未読＝`secondaryContainer`、読書中＝`primaryContainer`、読了＝`tertiaryContainer`（文字はそれぞれの `on〜`）。
+「配色から」は、未設定＝`surfaceContainerHighest`／`onSurfaceVariant`、未読＝`secondaryContainer`、読書中＝`primaryContainer`、中断＝`secondary`、読了＝`tertiaryContainer`（文字はそれぞれの `on〜`）。中断だけ濃い `secondary` にするのは、淡い Container 系はすでに使い切っており、error 系は明るい配色でほかと見分けにくいため。`secondary` なら、どの配色でもほかの4つと ΔE 50 以上違う。
 
 **固定のステータス色**（背景／文字）
 
-| テーマ・明るさ | 未設定 | 未読 | 読書中 | 読了 |
-|---|---|---|---|---|
-| モノクロ・明 | `#F2F2F2` / `#303030` | `#B3B3B3` / `#000000` | `#737373` / `#FFFFFF` | `#1E1E1E` / `#FFFFFF` |
-| モノクロ・暗 | `#2C2C2C` / `#E0E0E0` | `#5E5E5E` / `#FFFFFF` | `#9E9E9E` / `#000000` | `#EDEDED` / `#000000` |
-| ユニバーサル・明 | `#E6E6E6` / `#333333` | `#4DC4FF` / `#00205C` | `#F6AA00` / `#2B1A00` | `#005AFF` / `#FFFFFF` |
-| ユニバーサル・暗 | `#3A3A3A` / `#E6E6E6` | `#0B3D91` / `#DDEEFF` | `#F6AA00` / `#1A1000` | `#4DC4FF` / `#001A33` |
+| テーマ・明るさ | 未設定 | 未読 | 読書中 | 中断 | 読了 |
+|---|---|---|---|---|---|
+| モノクロ・明 | `#F2F2F2` / `#303030` | `#B4B4B4` / `#000000` | `#787878` / `#000000` | `#404040` / `#FFFFFF` | `#0A0A0A` / `#FFFFFF` |
+| モノクロ・暗 | `#1E1E1E` / `#E0E0E0` | `#4E4E4E` / `#FFFFFF` | `#848484` / `#000000` | `#C0C0C0` / `#000000` | `#FEFEFE` / `#000000` |
+| ユニバーサル・明 | `#E6E6E6` / `#333333` | `#4DC4FF` / `#00205C` | `#F6AA00` / `#2B1A00` | `#804000` / `#FFFFFF` | `#005AFF` / `#FFFFFF` |
+| ユニバーサル・暗 | `#3A3A3A` / `#E6E6E6` | `#0B3D91` / `#DDEEFF` | `#F6AA00` / `#1A1000` | `#804000` / `#FFFFFF` | `#4DC4FF` / `#001A33` |
 
-ユニバーサルの `#005AFF`（青）・`#4DC4FF`（空色）・`#F6AA00`（オレンジ）はカラーユニバーサルデザイン推奨配色セットの色。青系とオレンジ系は、P型・D型でも T型でも色相の差が残る組み合わせで、さらに明るさにも差を付けている。
+モノクロは5つのステータスを5段階の明るさで区別する（隣り合う段階の色差 ΔE 20 以上）ため、中断を加えたときに値を振り直した。
 
-**ステータスのアイコン**（`statusIcon`）: 未設定＝`radio_button_unchecked`、未読＝`book_outlined`、読書中＝`bookmark`、読了＝`check_circle`。一覧のステータス表示、編集画面のステータス選択、検索の絞り込み、テーマの見本で使う。
+ユニバーサルの `#005AFF`（青）・`#4DC4FF`（空色）・`#F6AA00`（オレンジ）・`#804000`（茶）はカラーユニバーサルデザイン推奨配色セットの色。青系とオレンジ系は、P型・D型でも T型でも色相の差が残る組み合わせで、さらに明るさにも差を付けている。
+
+**ステータスのアイコン**（`statusIcon`）: 未設定＝`radio_button_unchecked`、未読＝`book_outlined`、読書中＝`bookmark`、中断＝`pause`、読了＝`check_circle`。一覧のステータス表示、編集画面のステータス選択、検索の絞り込み、テーマの見本で使う。
 
 **検証**（`test/theme_test.dart`）
 
@@ -1338,7 +1472,7 @@ classDiagram
 | 項目 | 型 | 内容 |
 |---|---|---|
 | `format` | 文字列 | `colophon-sync`（書くときに付ける。読むときは確かめない） |
-| `version` | 整数 | 形式の版 `syncFormatVersion`（1）。整数でなければ `FormatException`（壊れたデータとして扱う）、1 より大きければ `UnsupportedSyncFormatException` |
+| `version` | 整数 | 形式の版 `syncFormatVersion`（2）。整数でなければ `FormatException`（壊れたデータとして扱う）、2 より大きければ `UnsupportedSyncFormatException`。1 のデータはそのまま読む |
 | `books` | 配列 | 書籍（`SyncBook`。下表） |
 | `notes` | 配列 | ノート（`SyncNote`。下表） |
 
@@ -1378,6 +1512,7 @@ classDiagram
 - `isEmpty` は、削除されていない書籍・ノートが1件もないこと。
 - 日時は `toUtc().toIso8601String()` で書く。
 - `exportSyncSnapshot` は、削除済みでない書籍の `coverType` を、`cover_hash` があるときだけ出す。
+- 形式の版は、構造は変えていないが、ステータス「中断」を加えたときに 2 にした。1.2.0 は知らないステータスを `unset` として読み、同期でそれを書き戻して、すべてのパソコンの `stopped` を上書きしてしまうため。2 にしたことで、1.2.0 は `UnsupportedSyncFormatException`（`SyncFailure.newerFormat`、「アプリを最新版に更新してください」）になり、書き込まない。このアプリは常に 2 で書くので、最初に同期データを送ったときからそうなる。
 
 **書影のファイル**
 
@@ -1680,8 +1815,177 @@ sequenceDiagram
 | `LibraryController` | `ColophonApp` が `sync.onLocalDataChanged = library.reload` を設定し、同期でデータが変わったら一覧を読み直す |
 | `BookEditScreen` | `SyncController` を購読し、`dataRevision` が変わったとき、登録済みの書籍で `_dirty` でなく、この画面が最前面（`ModalRoute.isCurrent`）なら `getBook` で読み直す。null（削除済み）なら `bookDeletedElsewhere` を出して閉じる。保存時と「破棄して表示」のときも削除を確かめる（`_closeIfDeletedElsewhere`） |
 | `_SyncBeforeExit` | `MaterialApp.builder` に置く。`AppLifecycleListener.onExitRequested` で、`hasUnsentChanges` なら閉じられない `_ExitSyncDialog`（`PopScope(canPop: false)`）を出し、`syncBeforeExit()` と「同期せずに終了」の早い方を待って `AppExitResponse.exit` を返す。送っていない変更がなければダイアログを出さず、`syncBeforeExit()`（実行中の同期を待つだけ）の後で終了する |
+| `_SyncFormatNotice` | `_SyncBeforeExit` の内側に置く。`ColophonApp.syncFormatNotice` が true のときだけ動く。`main` は DB を開いて移行する前の `user_version` を読み、1 以上 `schemaWithSyncFormat2`（5）未満なら true にする（0 は新しく作った本棚なので出さない。移行は一度しか起きないので、知らせも一度だけ）。`SyncController` の状態が `loading` の間は待ち、`signedIn` ならダイアログ（`syncFormatNoticeTitle`／`syncFormatNoticeBody`、ボタンは「OK」だけ）を出す。それ以外（ログインしていない・同期を使えないビルド）なら何も出さない。どちらの場合も一度判断したら監視をやめる。同期は止めない（古い版は新しい形式のデータを読まずに同期を止めるだけで、データは壊れない） |
 | `deleteAllDataFlow` | ログイン中は削除する範囲を選ぶ（[5.15](#515-すべてのデータの削除と配布用パッケージ)） |
 | `SearchScreen`・`TagManagerScreen` | 同期による読み直しはしない（表示時などに読み込む） |
+
+### 5.17 ノートの書き出し
+
+「ノートを書き出す」の `IconButton`（`Icons.text_snippet_outlined`、ツールチップ `exportNotes`）は、新規登録でないとき、ビューアモード・編集モードのどちらでも `BookEditScreen` のアプリバーに置く。
+
+`BookEditScreen._exportNotes()`:
+
+1. 編集モードで `_dirty` なら `confirmDialog`（`exportNotesSaveFirstTitle`・`exportNotesSaveFirstBody`、ボタン `exportNotesSaveAndExport`）。キャンセルなら終える。それ以外は `_saveBook()` を実行し、失敗（入力エラー・保存エラー）なら終える。保存後は編集モードのまま、未保存の変更なしになる。
+2. `_closeIfDeletedElsewhere()`: ほかのパソコンで削除されていれば、知らせて画面を閉じ、終える。
+3. `runNoteExport(context, _original!)`（保存済みの書籍）。
+
+`runNoteExport(context, book)`:
+
+| 手順 | 処理 |
+|---|---|
+| 1 | `book.notes` が空なら `exportNotesEmpty` を出して終える |
+| 2 | `_NoteExportDialog`（SC-13）が選んだノートを返す（キャンセルなら null） |
+| 3 | `FilePicker.saveFile`（タイトル `exportNotes`、ファイル名 `{fileNameStem(title)}_{notesSection}.txt`。stem が空なら `{notesSection}.txt`。`text/plain`、拡張子 `txt`）に、`exportNotesText` の UTF-8（BOM なし）を渡す |
+| 4 | 保存できたら `exportDone`。例外なら `exportFailed` |
+
+`_NoteExportDialog` の状態:
+
+| 項目 | 内容 |
+|---|---|
+| 分類の並び | `NoteCategory.values` の後に null（分類なし）。各 `CheckboxListTile` に `{分類} ({件数})` を出し、0件の分類は `onChanged` を null（押せない）にする |
+| `_selected` | 最初は、その書籍のノートが使っている分類の集合 |
+| `_favoritesOnly` | 最初は false。お気に入りのノートが1件もなければ押せない |
+| 選ばれたノート | 分類が `_selected` に含まれ、`_favoritesOnly` ならお気に入りでもあるノート（保存済みの並び順）。件数を `exportNotesCount(n)` で出し、0件なら書き出すボタン（`exportNotesAction`）を押せない |
+
+**`exportNotesText(book, notes, l)`**: 書籍名、空でなければ `{fieldAuthor}: {著者}` と `{fieldTranslator}: {翻訳者}`、`=` を40個、その後ノートごとに空行とノート（テキストのエクスポートと同じ `_writeNote`: `- ★ [分類] p.ページ`、何もなければ `-` だけの見出しと、本文の各行を空白2つで字下げしたもの）。
+
+```text
+サピエンス全史
+著者: ユヴァル・ノア・ハラリ
+翻訳者: 柴田裕之
+========================================
+
+- ★ [学び] p.30
+  認知革命が転換点だった
+
+- [メモ]
+  第2章を読み返す
+```
+
+### 5.18 Goodreads・ブクログの CSV の取り込み
+
+**読み込み（`readCsvImport`）**
+
+| 手順 | 処理 |
+|---|---|
+| 1. 文字コード | `decodeTextFile`: UTF-8 の BOM があれば除き、UTF-8 として読む。`FormatException` なら Windows の Shift_JIS（CP932。NEC 特殊文字・IBM 拡張文字を含む）として `decodeCp932` で読む。日本語を含む Shift_JIS のテキストが、たまたま正しい UTF-8 になることはまずない |
+| 2. 改行 | CRLF と CR を LF にそろえる（Windows で書いた複数行のレビューに `\r` が残らないように） |
+| 3. 解析 | `parseCsv`（RFC 4180）: `"…"` で囲んだ列は、カンマ・改行・`""`（引用符そのもの）を含められる。引用符で囲んでいない列の途中の `"`（インチ記号など）は文字として扱う（引用の始まりとみなすと、後ろの列や行を飲み込むため）。最後の行に改行がなくても読む |
+| 4. 空の行 | すべての列が空の行は除く。何も残らなければ `UnknownCsvException` |
+| 5. 書き出し元 | 先頭の行（前後の空白を除く）に `Title` と `Exclusive Shelf` があれば Goodreads（列名で読む）。`タイトル` と、`サービスID`・`アイテムID`・`13桁ISBN`・`読書状況` のどれかがあればブクログ（列名で読む）。それ以外で、すべての行が列名の行のないブクログの行に見える（12列以上あり、6列目（`読書状況`）が空か `読みたい`・`いま読んでる`・`読み終わった`・`積読` のどれかで、12列目（`タイトル`）が空でない）ならブクログ（下の列の並びで読む）。どれでもなければ `UnknownCsvException` |
+
+**共通の規則**
+
+| 項目 | 規則 |
+|---|---|
+| 値 | 前後の空白を除く。空の列・ない列は null。書籍名のない行は飛ばす |
+| 書籍の ID | `Uuid().v5(Namespace.url, 'colophon-import:goodreads:{Book Id}')` または `'colophon-import:booklog:{サービスID}:{アイテムID}'`。同じ行からはいつも同じ uuid になるので、ISBN がなくても2回目の取り込みで `applyImport` がスキップする。書き出し元の ID がない行は UUID v4 |
+| ISBN | 候補のうち、`=`・`"`・空白を除いて正しい ISBN になる最初のもの（Goodreads は `="…"` の形で書き出す）を `normalizeIsbn` して保存する。なければ null |
+| 日付 | `yyyy-m-d` または `yyyy/m/d`。後ろに空白か `T` と `h:mm` または `h:mm:ss` が続いてもよい。`0000-00-00` などの存在しない日付は null。読了日は時刻を無視する。登録日時は端末の時刻として読んで UTC にする（時刻がなければ 0 時）。登録日時がなければ取り込んだ時刻 |
+| タグ | `tagKey` が同じものは、最初の表記を残して1つにする |
+| 評価 | 1〜5 の整数なら、感想のノート `importRatingNote(source, rating)`（例「Goodreadsの評価：★4」「ブクログの評価：★4」、英語では「Booklog rating: ★4」。取り込んだときの表示言語で書く）。0・空・範囲外ならノートを作らない |
+| ノート | 登録日時は取り込んだ時刻。変換後の本文が空になったノートは作らない |
+| 反映 | `runImport` は `ImportMode.merge` だけを出し、`applyImport`（[5.9](#59-インポート)）で、uuid か ISBN の同一判定キーがすでにあればスキップする。書影・翻訳者・監修・版数・進捗は設定しない |
+
+**Goodreads の列**
+
+| 列 | Colophon |
+|---|---|
+| `Book Id` | 書籍の ID（上記） |
+| `Title` | 書籍名 |
+| `Author`・`Additional Authors`（カンマ区切り） | 著者（`, ` でつなぐ） |
+| `Publisher` | 出版社 |
+| `ISBN13`、なければ `ISBN` | ISBN |
+| `Exclusive Shelf` | ステータス: `read` → 読了、`currently-reading` → 読書中、`to-read` → 未読、`did-not-finish`・`dnf`・`abandoned`（大文字小文字を問わない。`_goodreadsStoppedShelves`。読むのをやめた本の棚によく使われる名前で、Goodreads の標準の棚ではない）→ 中断、それ以外 → 未設定 |
+| `Bookshelves`（カンマ区切り）と `Exclusive Shelf` | タグ。決まった棚 `read`・`currently-reading`・`to-read`・`did-not-finish`（`_goodreadsStatusShelves`。大文字小文字を問わない）はタグにしない。ただし `to-read` の本にはタグ `to-read` を付ける（「読みたい本」と「持っている積読」を区別できるように）。利用者が作ったそれ以外の排他の棚（`dnf`・`abandoned` を含む）はタグとして残す |
+| `Date Read` | 読了日（1件） |
+| `Date Added` | 登録日時 |
+| `My Rating` | 評価のノート |
+| `My Review` | 感想のノート。HTML を文字にする: `<br>` → 改行、ほかのタグは除く、`&lt;`・`&gt;`・`&quot;`・`&#39;`・`&nbsp;` と数値文字参照（`&#8217;`・`&#x41;`）を戻し、`&amp;` は最後に戻す |
+| `Private Notes` | メモのノート |
+| ほかの列 | 使わない |
+
+**ブクログの列**
+
+| 列 | Colophon |
+|---|---|
+| `サービスID`・`アイテムID` | 書籍の ID（上記） |
+| `タイトル` | 書籍名 |
+| `作者名` | 著者 |
+| `出版社名` | 出版社 |
+| `13桁ISBN`、なければ `アイテムID`（本なら多くの場合 ISBN-10。Amazon の商品番号） | ISBN |
+| `読書状況` | ステータス: `読み終わった` → 読了、`いま読んでる` → 読書中、`積読` → 未読、`読みたい` → 未読（タグ `読みたい` を付ける）、それ以外 → 未設定 |
+| `タグ` | タグ。カンマ・読点（、）・空白で分ける |
+| `読了日` | 読了日 |
+| `登録日時` | 登録日時 |
+| `評価` | 評価のノート |
+| `レビュー` | 感想のノート |
+| `読書メモ(非公開)`・`非公開メモ`・`読書メモ`（値のある最初の列） | メモのノート |
+| `カテゴリ`・`発行年`・`ジャンル`・`ページ数`・`価格` | 使わない |
+
+列名の行がないときに想定する列の並び（`_booklogColumns`）: `サービスID`・`アイテムID`・`13桁ISBN`・`カテゴリ`・`評価`・`読書状況`・`レビュー`・`タグ`・`読書メモ(非公開)`・`登録日時`・`読了日`・`タイトル`・`作者名`・`出版社名`・`発行年`・`ジャンル`・`ページ数`・`価格`（末尾の列はない版もある。実際の書き出しは `ページ数` までの17列で、`ジャンル` には「本」「電子書籍」などが入る）。
+
+**ブクログの実際の書き出しで確かめたこと**（2026-12-10）: 最初は公開されている情報を基に実装し、あとで実際に書き出したファイルを読んで確かめた。コードは実際の形に加えて、公開されている情報から考えられたほかの形も読む。
+
+| 項目 | 実際の書き出し | コードでの対応 |
+|---|---|---|
+| 列名の行 | ない。すべての列を `"…"` で囲んだ17列（`価格` の列はない） | 上の列の並びで読む。列名の行と認められれば列名で読み、メモの列は3つの名前で探す |
+| 文字コード・改行 | Shift_JIS（CP932）。行の区切りも、列の中の改行も CRLF | `decodeTextFile` で読み、CRLF を LF にそろえる |
+| 日付 | `2026-12-08 17:57:14`。読了日も `2026-12-10 00:00:00` のように時刻付きで、なければ空 | 時刻付きの `yyyy-mm-dd` として読む。`yyyy/mm/dd` と `0000-00-00`（空とみなす）も読む |
+| タグの区切り | カンマ（`古典,中国古典`） | カンマ・読点（、）・空白で分ける（そのため、空白を含むタグは分かれる） |
+| 評価 | 評価なしは `0` | 0 はノートにしない |
+| 電子書籍 | `サービスID` が 7、`アイテムID` は ISBN でない値（例 `044909`）、`13桁ISBN` は空 | ISBN なしにする |
+| Shift_JIS で表せない字 | 「髙」が `?`（0x3F）になっている | CSV に元の字が残っていないので戻せない。取り込んだあとに利用者が手で直す |
+
+`test/csv_import_test.dart` に、実際の書き出しと同じ形のテストがある。
+
+**CP932 の表**: `tool/cp932/generate.py` は、2バイト文字のすべての符号（先頭バイト 0x81〜0x9F・0xE0〜0xFC、2バイト目 0x40〜0xFC）を Python の `cp932` コーデックで読み、`cp932DoubleByteTable`（先頭バイトごとに189文字。割り当てのない符号は U+FFFD）として `lib/services/cp932_table.dart` に書く。表を作り直すときだけ実行する（生成したファイルもコミットしてある）。
+
+### 5.19 タグの一括編集
+
+**選択モード**（`BookSelection`。SC-02 と SC-05 で、画面ごとに1つ持つ）
+
+| 操作 | 処理 |
+|---|---|
+| クリック（`handleTap(id, order)`） | Shift を押していて起点が表示中なら `selectRange`（起点から押した書籍までを足す。起点は変えない）。選択モード中か、Ctrl・⌘・Shift を押していれば `toggle`（起点を押した書籍にする）。どれでもなければ false を返し、画面が書籍を開く。修飾キーは `HardwareKeyboard.instance` で調べる |
+| 長押し・右クリック | `startOrToggle`（`toggle` と同じ）。書籍名の一覧の `ListTile` は右クリックを受けないため、外側の `GestureDetector.onSecondaryTap` で受ける |
+| Ctrl／⌘＋A・Esc | `SelectionScope` の `CallbackShortcuts`（選択モードの間だけ）。選択モードに入ったとき、フォーカスがこの中になければ自分の `FocusNode` に移す（検索画面では入力欄がアプリバーごと消え、フォーカスの行き場がなくなるため） |
+| 戻る | `PopScope(canPop: !active)`。選択モード中は画面を閉じずに `clear` |
+| 一覧の変化 | 表示中の id（`order`）にない書籍は、描画後に `retain` で外す（build 中は通知できないため）。冊数の表示と編集の対象は `selectedIn(order)`（表示の順） |
+
+**適用の流れ**（`runBulkTagEdit(context, bookIds, {onChanged})`）
+
+```mermaid
+flowchart TB
+    start([タグを編集]) --> before[tagsOfBooks で今のタグを読む]
+    before --> dialog[SC-14 _BulkTagDialog<br/>タグごとの TagEdit を選ぶ]
+    dialog -- キャンセル --> stop([終了。選択は続く])
+    dialog -- 適用 --> current[tagsOfBooks で読み直す<br/>開いている間の同期を反映]
+    current --> apply[applyTagEdits]
+    apply --> changed{タグが変わる<br/>書籍があるか}
+    changed -- いいえ --> nochange([「変更はありません」])
+    changed -- はい --> save[replaceTags<br/>LibraryController.reload・onChanged]
+    save --> msg([「n冊のタグを変更しました。」と「元に戻す」<br/>画面は選択モードを終える])
+```
+
+- ダイアログは、選んだ書籍のタグから `tagKey` ごとの冊数（`_holders`）を数え、チェック欄の値（すべて＝true、なし＝false、一部＝null）と、押したときの切り替えの順（`_cycle`）を決める。返すのは実際に変わる付け外しだけ（付けるタグは付いていない書籍があるもの、外すタグは付いている書籍があるもの）。
+- 入力欄の Enter（`_addInput`）は、同じ `tagKey` のタグがあればそれを `add` にし（すでに全冊に付いていれば元のまま）、なければ新しいタグとして一覧の先頭に足して `add` にする。
+- 「元に戻す」は、変えた書籍の変更前のタグ（`previous`）を、いまのタグが適用直後（`after`）と `sameTags` で同じ書籍に限って `replaceTags` で戻す（その後ほかの操作や同期で変わった書籍は戻さない）。
+- メッセージは `showMessage(actionLabel:, onAction:)` で出す。操作ボタンがあると SnackBar は既定で自動では閉じない（`persist`）ため、`persist: false` にして8秒で閉じる。
+
+### 5.20 今日の一節
+
+`pickDailyPassage(candidates, date, {skip})` は、次の手順で選ぶ（候補は `favoriteNotes` の `uuid` の順）。
+
+1. `day` = 2000-01-01 から `date` までの日数、`n` = 候補の数
+2. `position` = `day % n`（一巡の中で何日目か）、`round` = `(day - position) / n`（何巡目か）
+3. `round` を種にした Mulberry32 で、0〜n-1 の並びを Fisher–Yates で並べ替える
+4. 並べ替えた順の `(position + skip) % n` 番目の候補を返す
+
+- 1巡の中では `position` だけが進むので、同じ候補は出ない。巡ごとに種が変わるので並びも変わる。
+- 乱数は `dart:math` の `Random` を使わず、この中に Mulberry32 を書いている。`Random` は同じ種での並びが SDK の版をまたいで同じとは限らず、パソコン間・アプリの版の間で同じ一節にそろえられないため。テストで、決まった日付の結果を固定して確かめている。
+- 候補が増減すると `n` と並びが変わるため、その日の一節も替わることがある。
+- カードは、無効（`dailyPassage` が false）、`dailyPassageHiddenOn` が今日、候補が0件のいずれかなら何も出さない（`SizedBox.shrink`）。
 
 ---
 
@@ -1693,6 +1997,7 @@ sequenceDiagram
 | SC-03 | 進捗 | 空、または 0〜100 の整数（数字以外は入力できない） | `progressInvalid` |
 | SC-03 | ノートのページ | 空、または1以上の整数（数字以外は入力できない） | `pageInvalid` |
 | SC-03 | ISBN | 空、または正しい ISBN。正しくなくても保存可（警告のみ） | `isbnInvalidWarning`（警告） |
+| SC-03 | ISBN（保存時） | ほかの書籍と同じ ISBN なら確かめる（保存は可。登録済みの書籍は ISBN を変えたときだけ） | `duplicateIsbnTitle`・`duplicateIsbnBody`（確認） |
 | SC-03 | ISBN から取得 | 正しい ISBN であること | `isbnLookupInvalid` |
 | SC-06 | タグ名 | 空でないこと、ほかのタグと同じ `tagKey` でないこと | `tagNameRequired`、`tagExists` |
 
@@ -1712,6 +2017,16 @@ sequenceDiagram
 | `exportDone` / `exportFailed` / `exportEmpty` | 情報／エラー／情報 | エクスポートしました。／エクスポートに失敗しました。／エクスポートする書籍がありません。 | エクスポートの完了・失敗・0冊のとき |
 | `importDone` | 情報 | インポートが完了しました。追加：{added}冊／スキップ：{skipped}冊 | インポート後 |
 | `importInvalidFile` / `importNewerVersion` / `importFailed` | エラー | Colophon のデータではない／新しい版のファイル／インポートできない | インポート失敗 |
+| `importFoundCsv` | 情報 | {source} の CSV に{count}冊の書籍が見つかりました。 | CSV の取り込みで方法を選ぶとき |
+| `importCsvUnknown` | エラー | この CSV は Goodreads・ブクログのどちらの形式でもありません。 | `UnknownCsvException` |
+| `importRatingNote` | ノートの本文 | {source}の評価：★{rating} | CSV から評価を取り込んだとき |
+| `exportNotesEmpty` | 情報 | この書籍には書き出すノートがありません。 | ノートのない書籍で「ノートを書き出す」 |
+| `exportNotesSaveFirstTitle` / `exportNotesSaveFirstBody` / `exportNotesSaveAndExport` | 確認 | 保存してから書き出しますか？／保存していない変更があります。書き出すのは保存した内容です。／保存して書き出す | 未保存の変更があるときの「ノートを書き出す」 |
+| `exportNotesCount` | 情報 | 書き出すノートが選ばれていません／{count}件のノートを書き出します | SC-13 |
+| `duplicateIsbnTitle` / `duplicateIsbnBody` | 確認 | 同じ ISBN の書籍があります／同じ ISBN の「{title}」がすでに登録されています。このまま保存しますか？ | SC-03 の保存で、同じ ISBN の書籍がほかにあるとき |
+| `selectionCount` | 情報 | {count}冊を選択中 | 選択モードのアプリバー |
+| `bulkTagsWillAdd` / `bulkTagsWillRemove` / `bulkTagsNoChange` | 情報 | 「{tag}」を{count}冊に付ける／「{tag}」を{count}冊から外す／変更はありません | SC-14 の変わる内容。変更はありませんは、適用の時点で変わる書籍がなかったときにも出す |
+| `bulkTagsDone` / `undo` | 情報 | {count}冊のタグを変更しました。／元に戻す | タグの一括編集の後 |
 | `genericError` | エラー | エラーが発生しました。 | 保存時の予期しないエラー |
 | `deleteBookConfirm` / `deleteNoteConfirm` / `deleteTagConfirm` / `importReplaceConfirm` / `unsavedBody` | 確認 | 「…」を削除しますか？ など | 取り消せない操作の前 |
 | `askAddReadDateBody` | 確認 | 今日（{date}）の日付で読了記録を追加しますか？ | ステータスを読了に変えたとき |
@@ -1742,8 +2057,10 @@ sequenceDiagram
 | `LookupException` | `IsbnLookupService.lookup` | `BookEditScreen._lookupIsbn` | `lookupFailed` |
 | `InvalidBackupException` | `readBackup` 系 | `runImport` | `importInvalidFile` |
 | `NewerBackupException` | `readBackup` 系 | `runImport` | `importNewerVersion` |
+| `UnknownCsvException` | `readCsvImport` | `runImport` | `importCsvUnknown` |
 | その他の例外 | 読み込み・反映 | `runImport` | `importFailed`（反映はロールバック済み） |
 | 例外 | エクスポートの作成・保存 | `runExport` | `exportFailed` |
+| 例外 | ノートの書き出しの作成・保存 | `runNoteExport` | `exportFailed` |
 | 利用者のキャンセル | ファイル選択・保存ダイアログ | 各呼び出し元 | 何も表示しない |
 | `GoogleSignInException` | `LoopbackSignIn`・`GoogleAuthService`（ログイン） | `syncSignInFlow` | `cancelled` は何も出さない。`denied` は `syncSignInDenied`、ほかは `syncSignInFailed`。ログアウト状態に戻る |
 | `SyncException` | `SyncEngine.sync`（[5.16.9](#5169-エラーの分類と利用者への表示) の分類） | `SyncController._run` | `lastFailure` に残し、同期欄に赤字で表示。「今すぐ同期」ではスナックバーにも。一時的な失敗は自動で再試行 |
@@ -1767,6 +2084,8 @@ sequenceDiagram
 | `colorTheme` | String | `leather` | 配色テーマ（`leather`/`forest`/`ocean`/`rose`/`monochrome`/`universal`） |
 | `themeMode` | String | `system` | 明るさ（`system`/`light`/`dark`） |
 | `exportTextWithCovers` | bool | false | テキストのエクスポートに書影を含めるか（前回の選択） |
+| `dailyPassage` | bool | false | 書籍一覧の上に今日の一節を出すか |
+| `dailyPassageHiddenOn` | String | なし | 今日の一節を「今日は閉じる」で閉じた日（`yyyy-MM-dd`） |
 
 同期の記録（一度同期したか・最終同期日時・サーバー時刻との差）は設定には入れず、本棚と同じフォルダの `sync-state.json` に保存する（[5.16.11](#51611-端末に置くファイル)）。開発用の `COLOPHON_DATA_DIR` を渡したビルドでは、キーの接頭辞を `colophon-dev-{フォルダ名}.` にする（[5.16.12](#51612-ビルド時の設定と開発用の本棚)）。
 
@@ -1774,9 +2093,11 @@ sequenceDiagram
 
 | 名前 | 値 | 場所 |
 |---|---|---|
-| `schemaVersion` | 4 | `app_database.dart` |
-| `backupFormatVersion` | 1 | `backup.dart` |
-| `syncFormatVersion` | 1 | `sync_snapshot.dart` |
+| `schemaVersion` | 5 | `app_database.dart` |
+| `backupFormatVersion` | 2 | `backup.dart` |
+| `syncFormatVersion` | 2 | `sync_snapshot.dart` |
+| ファイル名に使う書籍名の長さ（`fileNameStem`） | 60文字 | `backup.dart` |
+| Markdown の書影のフォルダ（`markdownCoverDir`） | `covers` | `markdown_export.dart` |
 | 同期のファイル名 | `colophon-sync.json`（`syncSnapshotFileName`）、`cover-{SHA-256}`（`syncCoverPrefix`） | `drive_store.dart` |
 | 同期のやり直しの上限（`maxAttempts`） | 3回 | `sync_engine.dart` |
 | 使われなくなった書影の猶予（`coverRetention`） | 7日 | `sync_engine.dart` |
@@ -1839,18 +2160,25 @@ sequenceDiagram
 | ファイル | 対象 | 主な確認内容 |
 |---|---|---|
 | `test/isbn_test.dart` | `isbn.dart` | ISBN-10/13 の検証、全角・ハイフン、X、同一判定キー（不正な ISBN は null） |
-| `test/repository_test.dart` | `BookRepository`、移行 | 保存と読み込み、置き換え、重複の除去、並び順、削除済みの印、復活、ノート ID、タグ管理（ASCII 以外の同一判定を含む）、タグ変更時の更新日時、入れ子トランザクションのロールバック、v1→v2・v2→v3・v3→v4 移行（書影の SHA-256 は同期データを作るときに埋める）、新しい版の拒否、ノートのお気に入り（保存・即時切り替え・削除済みは対象外） |
+| `test/repository_test.dart` | `BookRepository`、移行 | 保存と読み込み、置き換え、重複の除去、並び順、削除済みの印、復活、ノート ID、タグ管理（ASCII 以外の同一判定を含む）、タグ変更時の更新日時、入れ子トランザクションのロールバック、v1→v2・v2→v3・v3→v4（書影の SHA-256 は同期データを作るときに埋める）・v4→v5（書籍・ノート・読了日・タグを残し、中断を保存できる）の移行、中断を含むステータス順、新しい版の拒否、ノートのお気に入り（保存・即時切り替え・削除済みは対象外）、同じ ISBN の書籍の検索（ハイフン・ISBN-10／13・全角・削除済みと除外） |
 | `test/search_test.dart` | `searchBooks` | 大文字小文字・全角半角、複数語の AND（書籍項目とノートをまたぐ）、検索対象、ISBN のハイフン、ノート分類（分類なし含む）、お気に入り（分類との組み合わせ）、ステータス、タグ（AND・全角）、読了日の範囲 |
-| `test/backup_test.dart` | `backup.dart` | ZIP の構成、ZIP・SQLite の往復で全項目が一致、不正なファイル・新しい形式の拒否、不正値の読み替え、テキストの書式（日本語・英語・通し番号・お気に入りの★）、テキスト＋書影の ZIP の構成、書影のファイル名の規則、置き換え・追加の判定、削除済みの印と復活、取り込んだ書籍とノートの更新日時が取り込んだ時刻になること |
+| `test/backup_test.dart` | `backup.dart` | ZIP の構成、ZIP・SQLite の往復で全項目が一致、不正なファイル・新しい形式の拒否、不正値の読み替え、中断のステータスと進捗の往復、テキストの書式（日本語・英語・通し番号・お気に入りの★）、テキスト＋書影の ZIP の構成、書影のファイル名の規則、置き換え・追加の判定、削除済みの印と復活、取り込んだ書籍とノートの更新日時が取り込んだ時刻になること |
 | `test/cover_image_test.dart` | `cover_image.dart` | 縮小の条件（2000px・2MB）、自動縮小オフ、サムネイルの大きさ、TIFF の変換、画像でないデータ |
 | `test/isbn_lookup_test.dart` | `isbn_lookup.dart` | 問い合わせる順番の振り分け、各取得元の実応答（2026-10 取得）の解析（国立国会図書館・Open Library・米国議会図書館・フランス国立図書館・ドイツ国立図書館）、責任表示と目録の著者表示の振り分け、取得元の切り替え（`MockClient`）、通信エラーと「見つからない」の区別、User-Agent |
 | `test/theme_test.dart` | `app_theme.dart` | 全テーマ×明暗のコントラスト比、モノクロがグレーだけか、色覚シミュレーションでのステータス色の見分け、アイコンの重複なし（[5.12](#512-配色テーマ)） |
-| `test/widget_test.dart` | 画面 | 初回の言語選択、書籍名だけでの登録と必須チェック、入力途中のタグと範囲外の進捗での保存、進捗%の表示条件、一覧の切り替え、配色テーマ・明るさの切り替えと保存、エクスポートの「書影も含める」の保存、編集画面と検索結果でのお気に入りの切り替え、ビューアモード（開いたときのモード・未入力項目と編集用操作を出さない・★は切り替わらない・モード切り替えでの保存／破棄／キャンセル・保存後にビューアへ戻る・入力エラー時は編集モードのまま・年付きの日付）、未保存時の破棄確認 |
+| `test/widget_test.dart` | 画面 | 初回の言語選択、書籍名だけでの登録と必須チェック、入力途中のタグと範囲外の進捗での保存、進捗%の表示条件（読書中・中断）、ステータスの選択肢で読書中と読了の間に中断があり進捗を残せること、一覧の切り替え、配色テーマ・明るさの切り替えと保存、エクスポートの「書影も含める」の保存、編集画面と検索結果でのお気に入りの切り替え、ビューアモード（開いたときのモード・未入力項目と編集用操作を出さない・★は切り替わらない・モード切り替えでの保存／破棄／キャンセル・保存後にビューアへ戻る・入力エラー時は編集モードのまま・年付きの日付）、未保存時の破棄確認、保存時の同じ ISBN の確認（キャンセルで編集を続ける・「保存」で登録・重ならない／空／正しくない ISBN では出さない・登録済みの書籍は ISBN を変えたときだけ） |
 | `test/settings_test.dart` | `SettingsController` | 既定値、全設定の保存と読み込み、すべての初期化（`resetAll`）、壊れた保存値での起動 |
 | `test/google_auth_test.dart` | `google_auth.dart` | PKCE（RFC 7636 の例との一致、コードベリファイアの文字）、認可 URL（`drive.appdata` だけ、PKCE と `state`）、戻り先 URL の解析（`state` の不一致、拒否、コードなし）、ループバックでの待ち受け（127.0.0.1 だけ、favicon などの無視、中止）、コードの交換と保存、メールアドレスが取れない場合、壊れた保存内容、ログアウト（通信失敗でも消す）、保存形式の往復、クライアント ID なし |
-| `test/sync_test.dart` | `sync_plan.dart`、`sync_snapshot.dart`、`BookRepository` の同期部分 | 統合の規則（新しい方・同時刻・削除と編集の前後・ノートごとの判定・書籍と一緒に消えたノートの復活・タグの表記・必要な書影）、初めての同期の3つの方法（ISBN でのまとめ、ISBN がない・不正な書籍）、同期データの形式（往復、削除済みは書名などを持たない、不正値の直し方、読めない記録、新しい版）、2台の端末での同期（書影・ノートの順番・タグ・読了日、別々のノート、削除、書影の差し替え、編集画面を開いている間に届いたノート、書影が届いていない場合） |
+| `test/sync_test.dart` | `sync_plan.dart`、`sync_snapshot.dart`、`BookRepository` の同期部分 | 統合の規則（新しい方・同時刻・削除と編集の前後・ノートごとの判定・書籍と一緒に消えたノートの復活・タグの表記・必要な書影）、初めての同期の3つの方法（ISBN でのまとめ、ISBN がない・不正な書籍）、同期データの形式（往復、削除済みは書名などを持たない、不正値の直し方、読めない記録、新しい版、中断のステータスと進捗）、2台の端末での同期（書影・ノートの順番・タグ・読了日、別々のノート、削除、書影の差し替え、編集画面を開いている間に届いたノート、書影が届いていない場合） |
 | `test/sync_engine_test.dart` | `SyncEngine`、`FileSyncStateStore`、`writeSyncBackup` | 最初の端末と空の端末、変わっていなければ送らない、初めての同期の選択とバックアップ、割り込み（取り込み直し・混み合い）、同期データが2つある場合、新しい版・壊れた同期データ、クラウドに書影がない場合、読めない記録、サーバー時刻の補正、書影の片付けと補充、同期中の編集、バックアップの失敗、一覧の後に消えたファイル、通信エラーの分類（403 の理由）、同期の記録の保存、バックアップを3つ残す |
 | `test/sync_controller_test.dart` | `SyncController`（ログイン）、同期欄 | 設定なしのビルド、保存したログイン情報での開始、ブラウザでのログイン（ブラウザが開けない場合、中止・拒否）、ログアウト、同期欄の表示とログアウトの確認 |
+| `test/sync_format_notice_test.dart` | `_SyncFormatNotice` | 前の版の本棚を移行してログイン中なら一度だけ出し、画面を作り直しても再び出さない、ログインしていなければ出さない、移行していなければ出さない |
 | `test/sync_ui_test.dart` | `SyncController`（同期）、設定画面 | 最終同期日時の記録とデータ変更の通知、失敗の理由、起動時のサーバー時刻の差の反映、同期中のログアウト、想定外の失敗、バックアップの削除、ログアウトで同期の記録を消す、「今すぐ同期」と赤字の失敗表示、初めての同期のダイアログ、すべてのデータの削除の範囲（「このパソコンだけ」、「すべてのパソコン」での削除済みの印・未来の日時の書籍・書影の即時削除、読めない記録や接続できない場合は消さない） |
 | `test/auto_sync_test.dart` | 自動同期、終了時の同期、開いている書籍の画面 | 変更の通知（同期の書き込みでは通知しない）、起動時・変更後の同期と待ち時間の延長・最長の待ち時間、同期中の変更、選択待ちでは進めない、終了時の同期、一時的な失敗の再試行と再試行しない失敗、ログアウトで予約を取りやめる、SC-12 の表示と「同期せずに終了」、同期で変わった書籍の表示し直し、ほかのパソコンで削除された書籍を閉じる・保存で復活させない |
+| `test/note_export_test.dart` | `exportNotesText`・`fileNameStem`、SC-03 からのノートの書き出し | 先頭の書籍名・著者・訳者と、1行ずつ空けた選んだノート、著者・訳者がなければその行を書かない、ファイル名の規則（使えない文字・末尾のピリオド・先頭のピリオド・Windows の予約名）、分類と★での絞り込みとファイル名「書籍名_ノート.txt」、分類をすべて外すと書き出せない、ノートのない書籍、未保存の変更を先に保存、保存の確認のキャンセル |
+| `test/markdown_export_test.dart` | `markdown_export.dart` | front matter と本文、書影のリンクの `(` `)` の符号化、読書中・中断以外では進捗を書かない、1冊1ファイルと `covers/` の書影、同じ名前（大文字小文字の違いだけも含む）への番号 |
+| `test/csv_import_test.dart` | `csv_import.dart`・`text_encoding.dart`、CSV の取り込みの画面 | CSV の解析（引用符・改行・`""`・CRLF・引用していない列の途中の `"`・改行のない最後の行）、BOM 付き・なしの UTF-8 と Shift_JIS（Windows の拡張文字）、Goodreads（各項目、棚からステータスとタグ、利用者が作った排他の棚、レビューの CRLF と文字参照、空のレビュー、評価のノートの言語、2回目の取り込みで二重にならない）、ブクログ（列名の行がない Shift_JIS を列の並びで、実際の書き出しと同じ形（すべて引用・17列・列の中の CRLF・カンマ区切りのタグ・「?」・電子書籍）、並びの違う列名の行と BOM 付き UTF-8、英語のサービス名）、どちらでもない CSV の拒否、インポートの画面で「追加する」だけを出す |
+| `test/bulk_tags_test.dart` | `bulk_tags.dart` | 付け外しの当て方（末尾に足す・変わらない書籍は返さない・元のまま）、大文字小文字・全角半角だけが違うタグの扱い、`sameTags` |
+| `test/bulk_tag_edit_test.dart` | 選択モード、SC-14 | 長押し・Ctrl／Shift＋クリック・Ctrl＋A・Esc・×・戻る、書影の一覧での右クリックと印、チェック欄の3つの状態と切り替えの順、絞り込みと新しいタグ、適用とキャンセル、「元に戻す」（その間にほかで変わった書籍は戻さない）、検索結果からの編集と読み直し |
+| `test/daily_passage_test.dart` | `daily_passage.dart`、`DailyPassageCard` | 同じ日は同じ一節、一巡するまで重ならない、「ほかの一節」の進み方、決まった日付の結果（並べ方の固定）、初期状態では出さない、出典の表示と「本を開く」、お気に入りがなければ出さない、「今日は閉じる」（起動し直しても出さず、次の日に出す）、設定画面のスイッチ、検索結果でお気に入りを外したときの読み直し |
 | `test/helpers.dart` / `test/sync_fakes.dart` | — | テスト用の DB とサンプル書籍の作成／同期のテスト用の偽物（ログイン・Drive など） |

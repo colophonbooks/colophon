@@ -32,6 +32,11 @@
   <url type="vcs-browser">https://github.com/colophonbooks/colophon</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.4.0" date="2026-12-12">
+      <description>
+        <p>A Stopped reading status that keeps your progress, exporting a book's notes as text, Markdown export, importing Goodreads and Booklog CSV files, editing the tags of several books at once, an optional passage of the day from your favorite notes, and a confirmation before saving a book whose ISBN is already in the library.</p>
+      </description>
+    </release>
     <release version="1.2.0" date="2026-10-18">
       <description>
         <p>Sort the library by reading status, from Not set to Finished or the reverse.</p>

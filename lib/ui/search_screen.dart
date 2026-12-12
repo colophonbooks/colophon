@@ -11,6 +11,7 @@ import '../models/book.dart';
 import '../services/search.dart';
 import '../state/library_controller.dart';
 import 'book_list_screen.dart';
+import 'book_selection.dart';
 import 'app_theme.dart';
 import 'common.dart';
 
@@ -37,9 +38,12 @@ class _SearchScreenState extends State<SearchScreen> {
   LocalDate? _readFrom;
   LocalDate? _readTo;
 
+  final _selection = BookSelection();
+
   @override
   void initState() {
     super.initState();
+    _selection.addListener(_onSelectionChanged);
     _loadIndex();
   }
 
@@ -47,7 +51,28 @@ class _SearchScreenState extends State<SearchScreen> {
   void dispose() {
     _debounce?.cancel();
     _text.dispose();
+    _selection.removeListener(_onSelectionChanged);
+    _selection.dispose();
     super.dispose();
+  }
+
+  void _onSelectionChanged() => setState(() {});
+
+  List<int> get _order => [for (final r in _results) r.book.id!];
+
+  Future<void> _editTags() async {
+    final ids = _selection.selectedIn(_order);
+    if (ids.isEmpty) return;
+    final changed = await runBulkTagEdit(context, ids, onChanged: () {
+      if (mounted) _loadIndex();
+    });
+    if (changed && mounted) _selection.clear();
+  }
+
+  Future<void> _openResult(int bookId) async {
+    if (_selection.handleTap(bookId, _order)) return;
+    await openBookEditor(context, bookId: bookId);
+    if (mounted) _loadIndex();
   }
 
   /// 検索対象のデータを読み込み直す（書籍を編集して戻ったときにも呼ぶ）。
@@ -94,6 +119,8 @@ class _SearchScreenState extends State<SearchScreen> {
   /// 検索結果のノートのお気に入りは、押した時点で保存する。
   void _toggleFavorite(Note note) {
     context.read<BookRepository>().setNoteFavorite(note.uuid, !note.favorite);
+    // 書籍一覧の今日の一節も、お気に入りの変化に合わせる
+    context.read<LibraryController>().reload();
     _loadIndex();
   }
 
@@ -117,59 +144,72 @@ class _SearchScreenState extends State<SearchScreen> {
     final thumbnails = {
       for (final b in context.watch<LibraryController>().books) b.id: b.thumbnail,
     };
+    final order = _order;
+    if (_selection.active) {
+      // 絞り込みや同期で結果から消えた書籍を選択から外す（build 中は通知できないため描画後に行う）
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _selection.retain(order);
+      });
+    }
     return Scaffold(
-      appBar: AppBar(
-        title: TextField(
-          controller: _text,
-          autofocus: true,
-          decoration: InputDecoration(
-            hintText: l.searchHint,
-            border: InputBorder.none,
-            suffixIcon: _text.text.isEmpty
-                ? null
-                : IconButton(
-                    icon: const Icon(Icons.clear),
-                    onPressed: () => _update(_text.clear),
-                  ),
+      appBar: _selection.active
+          ? selectionAppBar(context, selection: _selection, order: order, onEditTags: _editTags)
+          : AppBar(
+            title: TextField(
+              controller: _text,
+              autofocus: true,
+              decoration: InputDecoration(
+                hintText: l.searchHint,
+                border: InputBorder.none,
+                suffixIcon: _text.text.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.clear),
+                        onPressed: () => _update(_text.clear),
+                      ),
+              ),
+              onChanged: (_) {
+                _debounce?.cancel();
+                _debounce = Timer(const Duration(milliseconds: 200), _search);
+              },
+            ),
           ),
-          onChanged: (_) {
-            _debounce?.cancel();
-            _debounce = Timer(const Duration(milliseconds: 200), _search);
-          },
-        ),
-      ),
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(child: ContentWidth(maxWidth: 960, child: _buildOptions(l))),
-          SliverToBoxAdapter(
-            child: ContentWidth(
-              maxWidth: 960,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                child: Text(
-                  _results.isEmpty ? l.noResults : l.resultCount(_results.length),
-                  style: Theme.of(context).textTheme.labelLarge,
+      body: SelectionScope(
+        selection: _selection,
+        order: order,
+        child: ScreenBody(child: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(child: ContentWidth(maxWidth: 960, child: _buildOptions(l))),
+            SliverToBoxAdapter(
+              child: ContentWidth(
+                maxWidth: 960,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                  child: Text(
+                    _results.isEmpty ? l.noResults : l.resultCount(_results.length),
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
                 ),
               ),
             ),
-          ),
-          SliverList.builder(
-            itemCount: _results.length,
-            itemBuilder: (context, i) => ContentWidth(
-              maxWidth: 960,
-              child: _ResultTile(
-                result: _results[i],
-                thumbnail: thumbnails[_results[i].book.id],
-                onToggleFavorite: _toggleFavorite,
-                onTap: () async {
-                  await openBookEditor(context, bookId: _results[i].book.id);
-                  if (mounted) _loadIndex();
-                },
+            SliverList.builder(
+              itemCount: _results.length,
+              itemBuilder: (context, i) => ContentWidth(
+                maxWidth: 960,
+                child: _ResultTile(
+                  result: _results[i],
+                  thumbnail: thumbnails[_results[i].book.id],
+                  selectionActive: _selection.active,
+                  selected: _selection.contains(_results[i].book.id!),
+                  onToggleFavorite: _toggleFavorite,
+                  onTap: () => _openResult(_results[i].book.id!),
+                  onSelect: () => _selection.startOrToggle(_results[i].book.id!),
+                ),
               ),
             ),
-          ),
-          const SliverPadding(padding: EdgeInsets.only(bottom: 24)),
-        ],
+            const SliverPadding(padding: EdgeInsets.only(bottom: 24)),
+          ],
+        )),
       ),
     );
   }
@@ -274,13 +314,21 @@ class _ResultTile extends StatelessWidget {
   const _ResultTile({
     required this.result,
     required this.thumbnail,
+    required this.selectionActive,
+    required this.selected,
     required this.onTap,
+    required this.onSelect,
     required this.onToggleFavorite,
   });
 
   final SearchResult result;
   final Uint8List? thumbnail;
+  final bool selectionActive;
+  final bool selected;
   final VoidCallback onTap;
+
+  /// 長押し・右クリック（選択モードに入る／選択を切り替える）。
+  final VoidCallback onSelect;
   final ValueChanged<Note> onToggleFavorite;
 
   @override
@@ -288,56 +336,65 @@ class _ResultTile extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final book = result.book;
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            CoverThumbnail(bytes: thumbnail, title: book.title, width: 36, height: 52),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(book.title, style: theme.textTheme.titleSmall),
-                  if (book.author != null) Text(book.author!, style: theme.textTheme.bodySmall),
-                  const SizedBox(height: 4),
-                  StatusBadge(status: book.status, progress: book.progress),
-                  for (final n in result.matchedNotes)
-                    Container(
-                      margin: const EdgeInsets.only(top: 8),
-                      padding: const EdgeInsets.all(10),
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  [l.category(n.category), if (n.page != null) 'p.${n.page}'].join('  ·  '),
-                                  style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.primary),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(n.body, maxLines: 4, overflow: TextOverflow.ellipsis),
-                              ],
+    return Material(
+      color: selected ? theme.colorScheme.secondaryContainer : Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onSelect,
+        onSecondaryTap: onSelect,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (selectionActive) ...[
+                SelectionMark(selected: selected),
+                const SizedBox(width: 8),
+              ],
+              CoverThumbnail(bytes: thumbnail, title: book.title, width: 36, height: 52),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(book.title, style: theme.textTheme.titleSmall),
+                    if (book.author != null) Text(book.author!, style: theme.textTheme.bodySmall),
+                    const SizedBox(height: 4),
+                    StatusBadge(status: book.status, progress: book.progress),
+                    for (final n in result.matchedNotes)
+                      Container(
+                        margin: const EdgeInsets.only(top: 8),
+                        padding: const EdgeInsets.all(10),
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    [l.category(n.category), if (n.page != null) 'p.${n.page}'].join('  ·  '),
+                                    style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.primary),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(n.body, maxLines: 4, overflow: TextOverflow.ellipsis),
+                                ],
+                              ),
                             ),
-                          ),
-                          FavoriteButton(favorite: n.favorite, onPressed: () => onToggleFavorite(n)),
-                        ],
+                            FavoriteButton(favorite: n.favorite, onPressed: () => onToggleFavorite(n)),
+                          ],
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

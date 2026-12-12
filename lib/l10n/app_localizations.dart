@@ -312,6 +312,12 @@ abstract class AppLocalizations {
   /// **'Reading'**
   String get statusReading;
 
+  /// No description provided for @statusStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped'**
+  String get statusStopped;
+
   /// No description provided for @statusFinished.
   ///
   /// In en, this message translates to:
@@ -479,6 +485,132 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This ISBN may be incorrect. You can still save it.'**
   String get isbnInvalidWarning;
+
+  /// No description provided for @duplicateIsbnTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A book with this ISBN already exists'**
+  String get duplicateIsbnTitle;
+
+  /// No description provided for @duplicateIsbnBody.
+  ///
+  /// In en, this message translates to:
+  /// **'“{title}” already has this ISBN. Save anyway?'**
+  String duplicateIsbnBody(String title);
+
+  /// No description provided for @selectionCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel selection'**
+  String get selectionCancel;
+
+  /// No description provided for @selectionCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 book selected} other{{count} books selected}}'**
+  String selectionCount(int count);
+
+  /// No description provided for @selectAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Select all'**
+  String get selectAll;
+
+  /// No description provided for @editTags.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit tags'**
+  String get editTags;
+
+  /// No description provided for @bulkTagsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Edit tags of 1 book} other{Edit tags of {count} books}}'**
+  String bulkTagsTitle(int count);
+
+  /// No description provided for @bulkTagsInputHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter tags, or type a new tag and press Enter'**
+  String get bulkTagsInputHint;
+
+  /// No description provided for @bulkTagsCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Add “{tag}” as a new tag'**
+  String bulkTagsCreate(String tag);
+
+  /// No description provided for @bulkTagsHolders.
+  ///
+  /// In en, this message translates to:
+  /// **'On {count} of {total} selected'**
+  String bulkTagsHolders(int count, int total);
+
+  /// No description provided for @bulkTagsNoTags.
+  ///
+  /// In en, this message translates to:
+  /// **'No tags yet. Type one above and press Enter to create it.'**
+  String get bulkTagsNoTags;
+
+  /// No description provided for @bulkTagsNoChange.
+  ///
+  /// In en, this message translates to:
+  /// **'No changes'**
+  String get bulkTagsNoChange;
+
+  /// No description provided for @bulkTagsWillAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Add “{tag}” to 1 book} other{Add “{tag}” to {count} books}}'**
+  String bulkTagsWillAdd(String tag, int count);
+
+  /// No description provided for @bulkTagsWillRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Remove “{tag}” from 1 book} other{Remove “{tag}” from {count} books}}'**
+  String bulkTagsWillRemove(String tag, int count);
+
+  /// No description provided for @bulkTagsDone.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Changed the tags of 1 book.} other{Changed the tags of {count} books.}}'**
+  String bulkTagsDone(int count);
+
+  /// No description provided for @undo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get undo;
+
+  /// No description provided for @apply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get apply;
+
+  /// No description provided for @dailyPassageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Passage of the day'**
+  String get dailyPassageTitle;
+
+  /// No description provided for @dailyPassageNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Another passage'**
+  String get dailyPassageNext;
+
+  /// No description provided for @dailyPassageOpenBook.
+  ///
+  /// In en, this message translates to:
+  /// **'Open book'**
+  String get dailyPassageOpenBook;
+
+  /// No description provided for @dailyPassageHide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide for today'**
+  String get dailyPassageHide;
 
   /// No description provided for @isbnLookup.
   ///
@@ -966,6 +1098,90 @@ abstract class AppLocalizations {
   /// **'There are no books to export.'**
   String get exportEmpty;
 
+  /// No description provided for @exportNotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Export notes'**
+  String get exportNotes;
+
+  /// No description provided for @exportNotesFavoritesOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Only ★ (favorite) notes'**
+  String get exportNotesFavoritesOnly;
+
+  /// No description provided for @exportNotesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No notes selected} =1{1 note will be exported} other{{count} notes will be exported}}'**
+  String exportNotesCount(int count);
+
+  /// No description provided for @exportNotesAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Export'**
+  String get exportNotesAction;
+
+  /// No description provided for @exportNotesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'This book has no notes to export.'**
+  String get exportNotesEmpty;
+
+  /// No description provided for @exportNotesSaveFirstTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save before exporting?'**
+  String get exportNotesSaveFirstTitle;
+
+  /// No description provided for @exportNotesSaveFirstBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You have changes that have not been saved. Only saved content is exported.'**
+  String get exportNotesSaveFirstBody;
+
+  /// No description provided for @exportNotesSaveAndExport.
+  ///
+  /// In en, this message translates to:
+  /// **'Save and export'**
+  String get exportNotesSaveAndExport;
+
+  /// No description provided for @exportMarkdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Markdown (one file per book)'**
+  String get exportMarkdown;
+
+  /// No description provided for @exportMarkdownDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'For note apps such as Obsidian. Saved as a ZIP with covers. Cannot be imported back.'**
+  String get exportMarkdownDesc;
+
+  /// No description provided for @importFoundCsv.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 book was found in the {source} CSV.} other{{count} books were found in the {source} CSV.}}'**
+  String importFoundCsv(int count, String source);
+
+  /// No description provided for @importCsvUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'This CSV is in neither the Goodreads nor the Booklog format.'**
+  String get importCsvUnknown;
+
+  /// No description provided for @importRatingNote.
+  ///
+  /// In en, this message translates to:
+  /// **'{source} rating: ★{rating}'**
+  String importRatingNote(String source, int rating);
+
+  /// No description provided for @sourceBooklog.
+  ///
+  /// In en, this message translates to:
+  /// **'Booklog'**
+  String get sourceBooklog;
+
   /// No description provided for @importTitle.
   ///
   /// In en, this message translates to:
@@ -1073,6 +1289,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Images over 2000 px or 2 MB are reduced to 2000 px on the long side when added.'**
   String get settingsAutoResizeDesc;
+
+  /// No description provided for @settingsDailyPassage.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the passage of the day'**
+  String get settingsDailyPassage;
+
+  /// No description provided for @settingsDailyPassageDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows one of your favorite (★) notes above the library each day.'**
+  String get settingsDailyPassageDesc;
 
   /// No description provided for @settingsAppearance.
   ///
@@ -1457,6 +1685,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This data was synced by a newer version of Colophon. Please update the app.'**
   String get syncErrorNewerFormat;
+
+  /// No description provided for @syncFormatNoticeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Update your other computers too'**
+  String get syncFormatNoticeTitle;
+
+  /// No description provided for @syncFormatNoticeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This version adds the reading status “Stopped” and a new sync data format. Please update Colophon to 1.4.0 or later on the other computers you sync with. Until then, syncing stops on those computers (no data is lost).'**
+  String get syncFormatNoticeBody;
 
   /// No description provided for @syncErrorRemoteCorrupt.
   ///

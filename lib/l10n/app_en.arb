@@ -44,6 +44,7 @@
   "statusUnset": "Not set",
   "statusUnread": "Unread",
   "statusReading": "Reading",
+  "statusStopped": "Stopped",
   "statusFinished": "Finished",
 
   "categoryUnselected": "No category",
@@ -74,6 +75,70 @@
   "progressInvalid": "Enter a whole number from 0 to 100.",
   "pageInvalid": "Enter a whole number of 1 or more.",
   "isbnInvalidWarning": "This ISBN may be incorrect. You can still save it.",
+  "duplicateIsbnTitle": "A book with this ISBN already exists",
+  "duplicateIsbnBody": "“{title}” already has this ISBN. Save anyway?",
+  "@duplicateIsbnBody": {
+    "placeholders": {
+      "title": {"type": "String"}
+    }
+  },
+  "selectionCancel": "Cancel selection",
+  "selectionCount": "{count, plural, =1{1 book selected} other{{count} books selected}}",
+  "@selectionCount": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "selectAll": "Select all",
+  "editTags": "Edit tags",
+  "bulkTagsTitle": "{count, plural, =1{Edit tags of 1 book} other{Edit tags of {count} books}}",
+  "@bulkTagsTitle": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "bulkTagsInputHint": "Filter tags, or type a new tag and press Enter",
+  "bulkTagsCreate": "Add “{tag}” as a new tag",
+  "@bulkTagsCreate": {
+    "placeholders": {
+      "tag": {"type": "String"}
+    }
+  },
+  "bulkTagsHolders": "On {count} of {total} selected",
+  "@bulkTagsHolders": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "bulkTagsNoTags": "No tags yet. Type one above and press Enter to create it.",
+  "bulkTagsNoChange": "No changes",
+  "bulkTagsWillAdd": "{count, plural, =1{Add “{tag}” to 1 book} other{Add “{tag}” to {count} books}}",
+  "@bulkTagsWillAdd": {
+    "placeholders": {
+      "tag": {"type": "String"},
+      "count": {"type": "int"}
+    }
+  },
+  "bulkTagsWillRemove": "{count, plural, =1{Remove “{tag}” from 1 book} other{Remove “{tag}” from {count} books}}",
+  "@bulkTagsWillRemove": {
+    "placeholders": {
+      "tag": {"type": "String"},
+      "count": {"type": "int"}
+    }
+  },
+  "bulkTagsDone": "{count, plural, =1{Changed the tags of 1 book.} other{Changed the tags of {count} books.}}",
+  "@bulkTagsDone": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "undo": "Undo",
+  "apply": "Apply",
+  "dailyPassageTitle": "Passage of the day",
+  "dailyPassageNext": "Another passage",
+  "dailyPassageOpenBook": "Open book",
+  "dailyPassageHide": "Hide for today",
   "isbnLookup": "Fetch details from ISBN",
   "isbnLookupInvalid": "Enter a valid ISBN to fetch book details.",
   "coverSection": "Cover",
@@ -183,6 +248,29 @@
   "exportDone": "Exported.",
   "exportFailed": "Export failed.",
   "exportEmpty": "There are no books to export.",
+  "exportNotes": "Export notes",
+  "exportNotesFavoritesOnly": "Only ★ (favorite) notes",
+  "exportNotesCount": "{count, plural, =0{No notes selected} =1{1 note will be exported} other{{count} notes will be exported}}",
+  "@exportNotesCount": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "exportNotesAction": "Export",
+  "exportNotesEmpty": "This book has no notes to export.",
+  "exportNotesSaveFirstTitle": "Save before exporting?",
+  "exportNotesSaveFirstBody": "You have changes that have not been saved. Only saved content is exported.",
+  "exportNotesSaveAndExport": "Save and export",
+  "exportMarkdown": "Markdown (one file per book)",
+  "exportMarkdownDesc": "For note apps such as Obsidian. Saved as a ZIP with covers. Cannot be imported back.",
+  "importFoundCsv": "{count, plural, =1{1 book was found in the {source} CSV.} other{{count} books were found in the {source} CSV.}}",
+  "@importFoundCsv": {
+    "placeholders": { "count": { "type": "int" }, "source": { "type": "String" } }
+  },
+  "importCsvUnknown": "This CSV is in neither the Goodreads nor the Booklog format.",
+  "importRatingNote": "{source} rating: ★{rating}",
+  "@importRatingNote": {
+    "placeholders": { "source": { "type": "String" }, "rating": { "type": "int" } }
+  },
+  "sourceBooklog": "Booklog",
 
   "importTitle": "Import",
   "importFound": "{count, plural, =1{1 book was found in the file.} other{{count} books were found in the file.}}",
@@ -219,6 +307,8 @@
   "settingsCover": "Cover images",
   "settingsAutoResize": "Shrink large cover images",
   "settingsAutoResizeDesc": "Images over 2000 px or 2 MB are reduced to 2000 px on the long side when added.",
+  "settingsDailyPassage": "Show the passage of the day",
+  "settingsDailyPassageDesc": "Shows one of your favorite (★) notes above the library each day.",
   "settingsAppearance": "Appearance",
   "settingsColorTheme": "Color theme",
   "settingsBrightness": "Brightness",
@@ -296,6 +386,8 @@
   "syncErrorNetwork": "Could not connect. Check your network connection and try again later.",
   "syncErrorAuth": "Colophon is no longer allowed to use your Google Drive. Sign out, then sign in again.",
   "syncErrorNewerFormat": "This data was synced by a newer version of Colophon. Please update the app.",
+  "syncFormatNoticeTitle": "Update your other computers too",
+  "syncFormatNoticeBody": "This version adds the reading status “Stopped” and a new sync data format. Please update Colophon to 1.4.0 or later on the other computers you sync with. Until then, syncing stops on those computers (no data is lost).",
   "syncErrorRemoteCorrupt": "The sync data on Google Drive is damaged, so syncing stopped.",
   "syncErrorBusy": "Another computer was syncing at the same time. Try again in a moment.",
   "syncErrorMissingCover": "Some cover images have not arrived yet. Try again in a moment.",

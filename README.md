@@ -18,13 +18,14 @@ A book library app for book lovers. Keep track of the books you own, your readin
 | Covers | Set images manually. Large images (over 2000 px on the long side or over 2 MB) are reduced automatically (can be turned off in Settings) |
 | Viewer mode | Open a book read-only: only filled-in fields, notes with their category and page, no editing controls. Switch to edit mode when needed |
 | Library views | Switch between a title list and a cover grid. Sort by recently added, by title, or by status (Not set → Finished, or Finished → Not set) |
-| Reading status | Not set (default), Unread, Reading, Finished. While reading, you can optionally record your progress (%) |
+| Reading status | Not set (default), Unread, Reading, Stopped (stopped partway), Finished. While reading or stopped, you can optionally record your progress (%) |
 | Finish dates | Record every time you finish a book. Books read twice or more show the count in the list |
 | Notes | Add as many as you like. Category (Impressions, Learnings, Memo, Excerpt, Other, or none) and page number are optional. Mark notes as favorites (★) to find them later |
-| Tags | Multiple tags per book. Rename or delete tags in the tag manager |
+| Passage of the day | Shows one of your favorite (★) notes above the library each day (turn it on in Settings) |
+| Tags | Multiple tags per book. Add or remove tags on several selected books at once. Rename or delete tags in the tag manager |
 | Search | Search book details and note text. Filter by search fields, status, note category, tags, and finish date |
-| Export | Text (for reading, optionally with cover images in a ZIP), JSON + images (ZIP), SQLite |
-| Import | Restore from ZIP or SQLite, either replacing everything or adding to your library (duplicates are skipped) |
+| Export | Text (for reading, optionally with cover images in a ZIP), Markdown (one file per book with covers in a ZIP, for note apps such as Obsidian), JSON + images (ZIP), SQLite. The notes of one book can also be exported as text from the book screen, choosing categories and ★ |
+| Import | Restore from ZIP or SQLite, either replacing everything or adding to your library (duplicates are skipped). Add books from a CSV exported from Goodreads or Booklog (ブクログ) |
 | Delete all data | Erase all books, notes, and settings from the Settings screen and start over (with a two-step confirmation) |
 | Appearance | 6 color themes (Leather, Forest, Ocean, Rose, Monochrome, and Universal for every type of color vision) with light / dark / system brightness |
 | Sync (optional) | Keep the same library on several computers through your own Google Drive. Off until you sign in with Google in Settings; syncs automatically after that |
@@ -98,7 +99,7 @@ covers/{uuid}.jpg    (only for books with a cover; the extension matches the ima
 ```json
 {
   "format": "colophon",
-  "version": 1,
+  "version": 2,
   "exportedAt": "2026-10-14T03:00:00.000Z",
   "books": [
     {
@@ -125,7 +126,8 @@ covers/{uuid}.jpg    (only for books with a cover; the extension matches the ima
 }
 ```
 
-- `status`: `unset` / `unread` / `reading` / `finished`
+- `version`: 2 since the Stopped status was added (version 1 before). Apps that can read only version 1 refuse version 2 files and ask you to update
+- `status`: `unset` / `unread` / `reading` / `stopped` / `finished`
 - `category`: `impression` / `learning` / `memo` / `excerpt` / `other` / `null` (no category)
 - Timestamps are ISO 8601 in UTC; finish dates are `yyyy-MM-dd`
 - The `uuid` of a book or note identifies the same item across devices (older files without note `uuid`s can still be imported)
@@ -143,6 +145,8 @@ Sync keeps the same library on every computer signed in with the same Google acc
 
 **When two computers changed the same book**: for each book and for each note, the version saved later wins. Notes added on different computers are all kept. Deletions reach the other computers too.
 
+**Different app versions**: when a newer version changes the format of the sync data, older versions stop syncing and ask you to update the app (the format changed when the Stopped status was added, so versions up to 1.2.0 stop once a newer version has sent the sync data). Keep Colophon up to date on every computer.
+
 **Privacy**:
 
 - Your data goes only to your own Google Drive. Colophon has no server of its own
@@ -154,7 +158,7 @@ How it works, in short:
 
 - Deleted books and notes keep their rows with the deletion time in `deleted_at`, so that deletions can reach other devices. Their content (cover image, note text) is removed
 - Books and notes are matched by `uuid`, and `updated_at` decides which version is newer. Times are corrected by the difference from Google's server clock
-- Renaming or deleting a tag updates `updated_at` of the books that have that tag, so tags travel with their books
+- Renaming or deleting a tag, or editing the tags of selected books, updates `updated_at` of the books whose tags change, so tags travel with their books
 - Google Drive holds one file with all records (`colophon-sync.json`) and one file per cover image, named by its SHA-256, so that only changed covers are transferred
 - Before uploading, the app checks that no other computer uploaded in the meantime; if one did, it merges again first
 

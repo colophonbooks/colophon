@@ -32,7 +32,10 @@ Future<void> main() async {
   final dbPath = p.join(dir.path, 'colophon.db');
 
   try {
-    final db = openAppDatabase(dbPath);
+    final raw = sqlite3.open(dbPath);
+    // 移行する前の版。0 は新しく作った本棚（前の版で使っていない）
+    final previousSchema = readSchemaVersion(raw);
+    final db = prepareDatabase(raw);
     const oauth = GoogleOAuthConfig.fromEnvironment();
     final repository = BookRepository(db);
     final syncState = FileSyncStateStore(File(p.join(dir.path, 'sync-state.json')));
@@ -55,7 +58,12 @@ Future<void> main() async {
         autoSync: true);
     // 利用者の操作でデータが変わったら、少し待ってから同期する
     repository.onChanged = sync.notifyLocalChange;
-    runApp(ColophonApp(settings: SettingsController(prefs), repository: repository, sync: sync));
+    runApp(ColophonApp(
+      settings: SettingsController(prefs),
+      repository: repository,
+      sync: sync,
+      syncFormatNotice: previousSchema >= 1 && previousSchema < schemaWithSyncFormat2,
+    ));
   } on SqliteException catch (e) {
     runApp(_StartupErrorApp('Could not open the library database.\n$dbPath\n\n$e'));
   } on NewerSchemaException {

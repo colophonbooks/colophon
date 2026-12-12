@@ -60,13 +60,49 @@ void main() {
     db.execute('INSERT INTO books (uuid, title, cover, cover_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
         ['b', '旧', Uint8List.fromList([1, 2, 3]), 'image/png', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z']);
 
-    migrate(db);
+    migrate(db, target: 4);
     expect(readSchemaVersion(db), 4);
     expect(db.select('SELECT cover_hash FROM books').single['cover_hash'], isNull);
 
     final snapshot = BookRepository(db).exportSyncSnapshot();
     expect(snapshot.books.single.coverHash, coverHashOf([1, 2, 3]));
     expect(db.select('SELECT cover_hash FROM books').single['cover_hash'], coverHashOf([1, 2, 3]));
+    db.close();
+  });
+
+  test('v4 のDBは、書籍・ノート・読了日・タグを残したまま、「中断」を保存できる v5 へ移行する', () {
+    final db = sqlite3.openInMemory()..execute('PRAGMA foreign_keys = ON');
+    migrate(db, target: 4);
+    db.execute('''
+      INSERT INTO books (uuid, title, status, progress, cover, cover_type, cover_hash, created_at, updated_at, deleted_at)
+      VALUES ('b1', '読みかけ', 'reading', 40, x'010203', 'image/png', 'h', 'c', 'u', NULL),
+             ('b2', '削除済み', 'unset', NULL, NULL, NULL, NULL, 'c', 'u', 'd')
+    ''');
+    db.execute("INSERT INTO notes (uuid, book_id, position, body, favorite, created_at, updated_at) VALUES ('n', 1, 0, 'メモ', 1, 'x', 'x')");
+    db.execute("INSERT INTO read_records (book_id, finished_on) VALUES (1, '2026-01-02')");
+    db.execute("INSERT INTO tags (name, name_key) VALUES ('小説', '小説')");
+    db.execute('INSERT INTO book_tags (book_id, tag_id) VALUES (1, 1)');
+
+    migrate(db);
+
+    expect(readSchemaVersion(db), 5);
+    final books = db.select('SELECT * FROM books ORDER BY id');
+    expect(books.map((r) => [r['id'], r['uuid'], r['status'], r['progress'], r['cover_hash'], r['deleted_at']]), [
+      [1, 'b1', 'reading', 40, 'h', null],
+      [2, 'b2', 'unset', null, null, 'd'],
+    ]);
+    expect(books.first['cover'], [1, 2, 3]);
+    expect(db.select('SELECT book_id, favorite FROM notes').map((r) => [r['book_id'], r['favorite']]), [
+      [1, 1]
+    ]);
+    expect(db.select('SELECT book_id FROM read_records').single['book_id'], 1);
+    expect(db.select('SELECT book_id FROM book_tags').single['book_id'], 1);
+    expect(db.select('PRAGMA foreign_keys').single.columnAt(0), 1, reason: '移行後は外部キーを元に戻す');
+
+    db.execute("UPDATE books SET status = 'stopped' WHERE id = 1");
+    expect(db.select('SELECT status FROM books WHERE id = 1').single['status'], 'stopped');
+    db.execute('DELETE FROM books WHERE id = 1');
+    expect(db.select('SELECT COUNT(*) AS n FROM notes').single['n'], 0, reason: '書籍の削除がノートへ連鎖する関係も保たれる');
     db.close();
   });
 
@@ -168,24 +204,28 @@ void main() {
         sampleBook(title: '未読', status: ReadingStatus.unread),
         sampleBook(title: '未設定A'),
         sampleBook(title: '読書中10', status: ReadingStatus.reading, progress: 10),
+        sampleBook(title: '中断30', status: ReadingStatus.stopped, progress: 30),
+        sampleBook(title: '中断・割合なし', status: ReadingStatus.stopped),
         sampleBook(title: '読了・旧', status: ReadingStatus.finished, readDates: [const LocalDate(2025, 6, 1)]),
       ]) {
         repo.saveBook(b);
       }
     });
 
-    test('未設定から読了へ: 読書中は割合の小さい順（未入力は 0%）、読了は最後の読了日の古い順、同じなら書籍名順', () {
+    test('未設定から読了へ: 読書中・中断は割合の小さい順（未入力は 0%）、読了は最後の読了日の古い順、同じなら書籍名順', () {
       expect(repo.listSummaries(sort: BookSort.statusAscending).map((b) => b.title), [
         '未設定A', '未設定B',
         '未読',
         '読書中・割合なし', '読書中10', '読書中80',
+        '中断・割合なし', '中断30',
         '読了・旧', '読了・新', '読了・日付なし',
       ]);
     });
 
-    test('読了から未設定へ: 読了は最後の読了日の新しい順（日付なしは最後）、読書中は割合の大きい順', () {
+    test('読了から未設定へ: 読了は最後の読了日の新しい順（日付なしは最後）、中断・読書中は割合の大きい順', () {
       expect(repo.listSummaries(sort: BookSort.statusDescending).map((b) => b.title), [
         '読了・新', '読了・旧', '読了・日付なし',
+        '中断30', '中断・割合なし',
         '読書中80', '読書中10', '読書中・割合なし',
         '未読',
         '未設定A', '未設定B',
@@ -351,6 +391,82 @@ void main() {
       repo.deleteTag(tag.id);
       expect(repo.getBook(id)!.tags, ['残すタグ']);
     });
+
+    test('一括タグ編集のために、削除済みでない書籍のタグをまとめて取得できる', () {
+      final tagged = repo.saveBook(sampleBook(title: 'タグあり', tags: ['SF', '名作']));
+      final untagged = repo.saveBook(sampleBook(title: 'タグなし'));
+      final deleted = repo.saveBook(sampleBook(title: '削除済み', tags: ['SF']));
+      repo.deleteBook(deleted);
+
+      final result = repo.tagsOfBooks([tagged, untagged, deleted, 9999]);
+
+      expect(result.keys, unorderedEquals([tagged, untagged]), reason: '削除済み・存在しない書籍は含めない');
+      expect(result[tagged], unorderedEquals(['SF', '名作']));
+      expect(result[untagged], isEmpty);
+    });
+
+    test('一括タグ編集でタグを置き換えると、置き換えた書籍だけ更新扱いになり、使われなくなったタグは消える', () {
+      final a = repo.saveBook(sampleBook(title: 'A', tags: ['SF', '旧']));
+      final b = repo.saveBook(sampleBook(title: 'B', tags: ['歴史']));
+      final untouched = repo.saveBook(sampleBook(title: '対象外', tags: ['歴史']));
+      final deleted = repo.saveBook(sampleBook(title: '削除済み'));
+      repo.deleteBook(deleted, at: DateTime.utc(2026, 5, 1));
+      var notified = 0;
+      repo.onChanged = () => notified++;
+
+      final count = repo.replaceTags({
+        a: ['SF', '名作'],
+        b: [],
+        deleted: ['削除済みにだけ付けるタグ'],
+      }, at: DateTime.utc(2026, 6, 1));
+
+      expect(count, 2, reason: '削除済みの書籍は飛ばす');
+      expect(repo.getBook(a)!.tags, unorderedEquals(['SF', '名作']));
+      expect(repo.getBook(b)!.tags, isEmpty);
+      expect(repo.getBook(a)!.updatedAt, DateTime.utc(2026, 6, 1));
+      expect(repo.getBook(b)!.updatedAt, DateTime.utc(2026, 6, 1));
+      expect(repo.getBook(untouched)!.updatedAt, DateTime.utc(2026, 1, 2, 3, 4, 5));
+      expect(repo.tagNames(), unorderedEquals(['SF', '名作', '歴史']), reason: '「旧」はどの書籍にも付かなくなった');
+      expect(notified, 1, reason: '同期への通知はまとめて1回');
+    });
+  });
+
+  test('今日の一節の候補は、本文のあるお気に入りのノートだけで、削除済みの書籍・ノートは含めない', () {
+    final book = repo.saveBook(sampleBook(title: '候補の本', author: '著者A', notes: [
+      Note(uuid: 'n-b', body: '二つ目', favorite: true, category: NoteCategory.learning, page: 30),
+      Note(uuid: 'n-a', body: '一つ目', favorite: true),
+      Note(uuid: 'n-plain', body: 'お気に入りでない', favorite: false),
+      Note(uuid: 'n-blank', body: '  \n ', favorite: true, page: 5),
+    ]));
+    final deletedBook = repo.saveBook(sampleBook(title: '削除した本', notes: [Note(uuid: 'n-gone', body: '消えた本', favorite: true)]));
+    repo.deleteBook(deletedBook);
+    final noteDeleted = repo.saveBook(sampleBook(title: 'ノートを消した本', notes: [Note(uuid: 'n-removed', body: '消したノート', favorite: true)]));
+    repo.saveBook(
+      sampleBook(id: noteDeleted, uuid: repo.getBook(noteDeleted)!.uuid, title: 'ノートを消した本'),
+      removedNotes: {'n-removed'},
+    );
+
+    final result = repo.favoriteNotes();
+
+    expect(result.map((f) => f.note.uuid), ['n-a', 'n-b'], reason: 'ノートの uuid の順');
+    final second = result[1];
+    expect((second.bookId, second.title, second.author), (book, '候補の本', '著者A'));
+    expect((second.note.body, second.note.category, second.note.page), ('二つ目', NoteCategory.learning, 30));
+  });
+
+  test('同じ ISBN の書籍は、ハイフンの有無や ISBN-10／13 の違いを問わず見つけ、削除済みと除外した書籍は含めない', () {
+    final hyphen = repo.saveBook(sampleBook(title: 'ハイフン付き', isbn: '978-4-10-100001-5'));
+    repo.saveBook(sampleBook(title: '10桁', isbn: '4101000018'));
+    final deleted = repo.saveBook(sampleBook(title: '削除済み', isbn: '9784101000015'));
+    repo.deleteBook(deleted, at: DateTime.utc(2026, 5, 1));
+    repo.saveBook(sampleBook(title: '別の本', isbn: '9784167110062'));
+
+    expect(repo.titlesWithSameIsbn('9784101000015'), ['ハイフン付き', '10桁']);
+    expect(repo.titlesWithSameIsbn('４１０１００００１８'), ['ハイフン付き', '10桁'], reason: '全角でも同じ');
+    expect(repo.titlesWithSameIsbn('9784101000015', excludeId: hyphen), ['10桁']);
+    expect(repo.titlesWithSameIsbn('9784101000017'), isEmpty, reason: '正しい ISBN でなければ比べない');
+    expect(repo.titlesWithSameIsbn(''), isEmpty);
+    expect(repo.titlesWithSameIsbn(null), isEmpty);
   });
 
   test('すべてのデータの消去では、削除済みの印も含めて全テーブルが空になる', () {

@@ -22,6 +22,7 @@ import 'app_theme.dart';
 import 'book_viewer.dart';
 import 'common.dart';
 import 'isbn_lookup_dialog.dart';
+import 'note_export.dart';
 
 /// 書籍の登録・編集画面。[bookId] が null なら新規登録。
 class BookEditScreen extends StatefulWidget {
@@ -36,6 +37,18 @@ class BookEditScreen extends StatefulWidget {
 /// 未保存の変更があるままビューアへ切り替えるときの選択。
 enum _LeaveEdit { save, discard }
 
+/// [controller] の文字が変わったときだけ [onChanged] を呼ぶ。
+/// 入力欄はカーソルを置いただけ（選択範囲が変わっただけ）でも通知するため、そのまま使うと、
+/// 欄を押して何も打たずに戻っても「保存していない変更」の確認が出てしまう。
+void _listenToTextChanges(TextEditingController controller, VoidCallback onChanged) {
+  var last = controller.text;
+  controller.addListener(() {
+    if (controller.text == last) return;
+    last = controller.text;
+    onChanged();
+  });
+}
+
 /// 編集中のノート1件分。
 class _NoteDraft {
   _NoteDraft({this.original, VoidCallback? onChanged})
@@ -45,8 +58,8 @@ class _NoteDraft {
         page = TextEditingController(text: original?.page?.toString() ?? ''),
         body = TextEditingController(text: original?.body ?? '') {
     if (onChanged != null) {
-      page.addListener(onChanged);
-      body.addListener(onChanged);
+      _listenToTextChanges(page, onChanged);
+      _listenToTextChanges(body, onChanged);
     }
   }
 
@@ -125,7 +138,7 @@ class _BookEditScreenState extends State<BookEditScreen> {
     _viewMode = book != null;
     _load(book);
     for (final c in [_title, _author, _translator, _supervisor, _publisher, _isbn, _edition, _progress, _tagInput]) {
-      c.addListener(_markDirty);
+      _listenToTextChanges(c, _markDirty);
     }
     // デスクトップでウィンドウを閉じる（×・Alt+F4・Cmd+Q）ときも未保存の確認を出す
     _lifecycle = AppLifecycleListener(onExitRequested: _onExitRequested);
@@ -227,8 +240,8 @@ class _BookEditScreenState extends State<BookEditScreen> {
 
   /// 保存ボタン（Ctrl+S／⌘S）。登録済みの書籍は保存後にビューアへ戻り、新規登録は一覧へ戻る
   /// （新規は戻るべきビューアがなく、続けて別の本を登録しやすいため）。
-  void _save() {
-    if (!_saveBook()) return;
+  Future<void> _save() async {
+    if (!await _saveBook() || !mounted) return;
     showMessage(context, AppLocalizations.of(context).saved);
     if (_isNew) {
       _close();
@@ -238,13 +251,16 @@ class _BookEditScreenState extends State<BookEditScreen> {
   }
 
   /// 入力チェックをして保存する。画面は閉じない。保存できたら true。
-  bool _saveBook() {
+  Future<bool> _saveBook() async {
     if (_closeIfDeletedElsewhere()) return false;
     if (!_formKey.currentState!.validate()) return false;
+    if (!await _confirmDuplicateIsbn() || !mounted) return false;
+    // 確かめている間に、ほかのパソコンで削除されていることがある
+    if (_closeIfDeletedElsewhere()) return false;
     final l = AppLocalizations.of(context);
     final now = AppClock.now();
     _commitPendingTag();
-    // 進捗欄は「読書中」以外では非表示で検証されないため、範囲外の値はここで捨てる
+    // 進捗欄は「読書中」「中断」以外では非表示で検証されないため、範囲外の値はここで捨てる
     final progress = int.tryParse(_progress.text.trim());
     final book = Book(
       id: _original?.id,
@@ -282,6 +298,23 @@ class _BookEditScreenState extends State<BookEditScreen> {
     return true;
   }
 
+  /// 同じ ISBN の書籍がほかにあれば、保存してよいか確かめる。保存してよければ true。
+  /// 同じ本を2冊持っている・登録し直したいなど、重ねて登録したい場合もあるため止めはしない。
+  /// ISBN を変えていない登録済みの書籍では確かめない（保存のたびに聞かれないように）。
+  Future<bool> _confirmDuplicateIsbn() async {
+    final isbn = _isbn.text;
+    if (_original != null && isbnMatchKey(_original!.isbn) == isbnMatchKey(isbn)) return true;
+    final titles = context.read<BookRepository>().titlesWithSameIsbn(isbn, excludeId: _original?.id);
+    if (titles.isEmpty) return true;
+    final l = AppLocalizations.of(context);
+    return confirmDialog(
+      context,
+      title: l.duplicateIsbnTitle,
+      message: l.duplicateIsbnBody(titles.first),
+      confirmLabel: l.save,
+    );
+  }
+
   // ---------------------------------------------------------------------------
   // ビューアモード／編集モードの切り替え
   // ---------------------------------------------------------------------------
@@ -308,7 +341,7 @@ class _BookEditScreenState extends State<BookEditScreen> {
     );
     if (choice == null || !mounted) return;
     if (choice == _LeaveEdit.save) {
-      if (!_saveBook()) return;
+      if (!await _saveBook() || !mounted) return;
       showMessage(context, l.saved);
     } else {
       // 編集している間に同期で変わっていることがあるので、最新の内容で表示し直す
@@ -316,6 +349,23 @@ class _BookEditScreenState extends State<BookEditScreen> {
       _load(_original?.id == null ? _original : context.read<BookRepository>().getBook(_original!.id!));
     }
     setState(() => _viewMode = true);
+  }
+
+  /// ノートの書き出し。書き出すのは保存済みの内容なので、未保存の変更があれば先に保存してもらう。
+  Future<void> _exportNotes() async {
+    if (!_viewMode && _dirty) {
+      final l = AppLocalizations.of(context);
+      final save = await confirmDialog(
+        context,
+        title: l.exportNotesSaveFirstTitle,
+        message: l.exportNotesSaveFirstBody,
+        confirmLabel: l.exportNotesSaveAndExport,
+      );
+      if (!save || !mounted || !await _saveBook() || !mounted) return;
+      setState(() {}); // 保存で「未保存の変更なし」になったことを画面に反映する
+    }
+    if (_closeIfDeletedElsewhere()) return;
+    await runNoteExport(context, _original!);
   }
 
   /// タグ欄に入力したまま Enter を押していない文字も、保存時にタグとして扱う。
@@ -485,6 +535,10 @@ class _BookEditScreenState extends State<BookEditScreen> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    // 表示/編集の切り替えと保存の文字を出すと、狭い画面では題名が押し出され、はみ出すこともあるため、
+    // アイコンだけにする（文字はツールチップで伝え、読み上げにも使われる）。
+    // 文字付きはドイツ語・フランス語で約 660 の幅が要るので、スマホとタブレットの境（600）より広く取る
+    final compact = isCompact(context, 700);
     return PopScope(
       canPop: !_dirty,
       onPopInvokedWithResult: (didPop, _) {
@@ -492,16 +546,36 @@ class _BookEditScreenState extends State<BookEditScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(_isNew ? l.newBookTitle : (_viewMode ? l.viewBookTitle : l.editBookTitle)),
+          // スマホの幅の編集中は、ボタンに押されて題名が「書籍…」と切れるため出さない
+          // （編集中であることは、表示/編集の切り替えで分かる）
+          title: compact && !_isNew && !_viewMode
+              ? null
+              : Text(_isNew ? l.newBookTitle : (_viewMode ? l.viewBookTitle : l.editBookTitle)),
           actions: [
+            if (!_isNew)
+              IconButton(
+                tooltip: l.exportNotes,
+                icon: const Icon(Icons.text_snippet_outlined),
+                onPressed: _exportNotes,
+              ),
             if (!_isNew)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: SegmentedButton<bool>(
                   showSelectedIcon: false,
                   segments: [
-                    ButtonSegment(value: true, icon: const Icon(Icons.visibility_outlined), label: Text(l.viewMode)),
-                    ButtonSegment(value: false, icon: const Icon(Icons.edit_outlined), label: Text(l.editMode)),
+                    ButtonSegment(
+                      value: true,
+                      icon: const Icon(Icons.visibility_outlined),
+                      label: compact ? null : Text(l.viewMode),
+                      tooltip: compact ? l.viewMode : null,
+                    ),
+                    ButtonSegment(
+                      value: false,
+                      icon: const Icon(Icons.edit_outlined),
+                      label: compact ? null : Text(l.editMode),
+                      tooltip: compact ? l.editMode : null,
+                    ),
                   ],
                   selected: {_viewMode},
                   onSelectionChanged: (s) => _setViewMode(s.single),
@@ -516,16 +590,24 @@ class _BookEditScreenState extends State<BookEditScreen> {
                 ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: FilledButton.icon(
-                  icon: const Icon(Icons.check),
-                  label: Text(l.save),
-                  onPressed: _save,
-                ),
+                child: compact
+                    ? IconButton.filled(
+                        tooltip: l.save,
+                        // アプリバーがボタンのアイコン色を一律に決めるため、塗りつぶしの上で読める色を明示する
+                        color: Theme.of(context).colorScheme.onPrimary,
+                        icon: const Icon(Icons.check),
+                        onPressed: _save,
+                      )
+                    : FilledButton.icon(
+                        icon: const Icon(Icons.check),
+                        label: Text(l.save),
+                        onPressed: _save,
+                      ),
               ),
             ],
           ],
         ),
-        body: _viewMode ? BookViewer(book: _original!) : CallbackShortcuts(
+        body: ScreenBody(child: _viewMode ? BookViewer(book: _original!) : CallbackShortcuts(
           bindings: {
             const SingleActivator(LogicalKeyboardKey.keyS, control: true): _save,
             const SingleActivator(LogicalKeyboardKey.keyS, meta: true): _save,
@@ -567,7 +649,7 @@ class _BookEditScreenState extends State<BookEditScreen> {
               ],
             ),
           ),
-        ),
+        )),
       ),
     );
   }
@@ -675,6 +757,8 @@ class _BookEditScreenState extends State<BookEditScreen> {
     return [
       DropdownButtonFormField<ReadingStatus>(
         initialValue: _status,
+        // 端末の文字サイズを大きくしたスマホでも欄に収まるよう、長いステータス名は末尾を省略する
+        isExpanded: true,
         decoration: InputDecoration(labelText: l.fieldStatus),
         items: [
           for (final s in ReadingStatus.values)
@@ -682,13 +766,17 @@ class _BookEditScreenState extends State<BookEditScreen> {
               value: s,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
-                children: [Icon(statusIcon(s), size: 18), const SizedBox(width: 8), Text(l.status(s))],
+                children: [
+                  Icon(statusIcon(s), size: 18),
+                  const SizedBox(width: 8),
+                  Flexible(child: Text(l.status(s), overflow: TextOverflow.ellipsis)),
+                ],
               ),
             ),
         ],
         onChanged: _changeStatus,
       ),
-      if (_status == ReadingStatus.reading)
+      if (_status.hasProgress)
         Padding(
           padding: const EdgeInsets.only(top: 12),
           child: TextFormField(
@@ -798,6 +886,9 @@ class _SectionTitle extends StatelessWidget {
       );
 }
 
+/// ノートの見出し行（分類・ページと4つのボタン）を1行に並べられる幅。
+const _noteHeaderCompactWidth = 480.0;
+
 class _NoteCard extends StatelessWidget {
   const _NoteCard({
     super.key,
@@ -823,68 +914,86 @@ class _NoteCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    final category = DropdownButtonFormField<NoteCategory?>(
+      initialValue: draft.category,
+      isDense: true,
+      // 欄の幅に合わせ、長い分類名（言語によっては長くなる）は末尾を省略して収める
+      isExpanded: true,
+      decoration: InputDecoration(labelText: l.noteCategory),
+      items: [
+        for (final c in <NoteCategory?>[null, ...NoteCategory.values])
+          DropdownMenuItem(value: c, child: Text(l.category(c), overflow: TextOverflow.ellipsis)),
+      ],
+      onChanged: onCategoryChanged,
+    );
+    final page = SizedBox(
+      width: 100,
+      child: TextFormField(
+        controller: draft.page,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        decoration: InputDecoration(labelText: l.notePage, isDense: true),
+        validator: (v) {
+          final t = v?.trim() ?? '';
+          if (t.isEmpty) return null;
+          final n = int.tryParse(t);
+          return (n == null || n < 1) ? l.pageInvalid : null;
+        },
+      ),
+    );
+    final buttons = [
+      FavoriteButton(favorite: draft.favorite, onPressed: onFavoriteToggled),
+      IconButton(
+        tooltip: l.moveUp,
+        icon: const Icon(Icons.arrow_upward),
+        onPressed: canMoveUp ? onMoveUp : null,
+      ),
+      IconButton(
+        tooltip: l.moveDown,
+        icon: const Icon(Icons.arrow_downward),
+        onPressed: canMoveDown ? onMoveDown : null,
+      ),
+      IconButton(
+        tooltip: l.deleteNote,
+        icon: const Icon(Icons.delete_outline),
+        onPressed: onDelete,
+      ),
+    ];
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 4, 12),
         child: Column(
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Wrap(
-                    spacing: 12,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      SizedBox(
-                        width: 180,
-                        child: DropdownButtonFormField<NoteCategory?>(
-                          initialValue: draft.category,
-                          isDense: true,
-                          decoration: InputDecoration(labelText: l.noteCategory),
-                          items: [
-                            for (final c in <NoteCategory?>[null, ...NoteCategory.values])
-                              DropdownMenuItem(value: c, child: Text(l.category(c))),
-                          ],
-                          onChanged: onCategoryChanged,
+            LayoutBuilder(
+              // 分類・ページと4つのボタンを1行に並べると、スマホの幅では分類の欄が入りきらない。
+              // 狭いときはボタンを上の行に分け、分類の欄を残りの幅いっぱいに広げる
+              builder: (context, constraints) => constraints.maxWidth < _noteHeaderCompactWidth
+                  ? Column(
+                      children: [
+                        Row(mainAxisAlignment: MainAxisAlignment.end, children: buttons),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [Expanded(child: category), const SizedBox(width: 12), page],
+                          ),
                         ),
-                      ),
-                      SizedBox(
-                        width: 100,
-                        child: TextFormField(
-                          controller: draft.page,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                          decoration: InputDecoration(labelText: l.notePage, isDense: true),
-                          validator: (v) {
-                            final t = v?.trim() ?? '';
-                            if (t.isEmpty) return null;
-                            final n = int.tryParse(t);
-                            return (n == null || n < 1) ? l.pageInvalid : null;
-                          },
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(
+                          child: Wrap(
+                            spacing: 12,
+                            runSpacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [SizedBox(width: 180, child: category), page],
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                FavoriteButton(favorite: draft.favorite, onPressed: onFavoriteToggled),
-                IconButton(
-                  tooltip: l.moveUp,
-                  icon: const Icon(Icons.arrow_upward),
-                  onPressed: canMoveUp ? onMoveUp : null,
-                ),
-                IconButton(
-                  tooltip: l.moveDown,
-                  icon: const Icon(Icons.arrow_downward),
-                  onPressed: canMoveDown ? onMoveDown : null,
-                ),
-                IconButton(
-                  tooltip: l.deleteNote,
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: onDelete,
-                ),
-              ],
+                        ...buttons,
+                      ],
+                    ),
             ),
             const SizedBox(height: 8),
             Padding(

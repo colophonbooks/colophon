@@ -25,6 +25,7 @@ class ColophonApp extends StatelessWidget {
     required this.repository,
     this.lookupService,
     this.sync,
+    this.syncFormatNotice = false,
   });
 
   final SettingsController settings;
@@ -35,6 +36,10 @@ class ColophonApp extends StatelessWidget {
 
   /// 省略すると同期を使えない状態になる（テスト用）。
   final SyncController? sync;
+
+  /// 同期データの形式が新しくなる前の版の本棚を、この起動で移行した。
+  /// 同期にログインしていれば、ほかのパソコンも更新するよう一度だけ知らせる。
+  final bool syncFormatNotice;
 
   @override
   Widget build(BuildContext context) {
@@ -60,7 +65,10 @@ class ColophonApp extends StatelessWidget {
       child: Consumer<SettingsController>(
         builder: (context, settings, _) => MaterialApp(
           navigatorKey: _navigatorKey,
-          builder: (context, child) => _SyncBeforeExit(navigatorKey: _navigatorKey, child: child!),
+          builder: (context, child) => _SyncBeforeExit(
+            navigatorKey: _navigatorKey,
+            child: _SyncFormatNotice(enabled: syncFormatNotice, navigatorKey: _navigatorKey, child: child!),
+          ),
           title: 'Colophon',
           debugShowCheckedModeBanner: false,
           locale: settings.locale,
@@ -74,6 +82,62 @@ class ColophonApp extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 同期データの形式が新しくなったことを知らせ、同期しているほかのパソコンの更新を促す。
+///
+/// 古い版のパソコンは新しい形式のデータを読まずに同期を止めるだけでデータは壊れないが、
+/// それに気づけるのは古い版の設定画面だけなので、更新した側で先に知らせる。
+/// ログイン情報の読み込みが終わるのを待ち、ログインしていなければ何も出さない。
+class _SyncFormatNotice extends StatefulWidget {
+  const _SyncFormatNotice({required this.enabled, required this.navigatorKey, required this.child});
+
+  final bool enabled;
+  final GlobalKey<NavigatorState> navigatorKey;
+  final Widget child;
+
+  @override
+  State<_SyncFormatNotice> createState() => _SyncFormatNoticeState();
+}
+
+class _SyncFormatNoticeState extends State<_SyncFormatNotice> {
+  SyncController? _sync;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.enabled) return;
+    _sync = context.read<SyncController>()..addListener(_check);
+    // 画面（Navigator）ができてからダイアログを出す
+    WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+  }
+
+  @override
+  void dispose() {
+    _sync?.removeListener(_check);
+    super.dispose();
+  }
+
+  void _check() {
+    final sync = _sync;
+    if (sync == null || sync.state == SyncAuthState.loading) return;
+    sync.removeListener(_check);
+    _sync = null;
+    final navigatorContext = widget.navigatorKey.currentContext;
+    if (sync.state != SyncAuthState.signedIn || navigatorContext == null || !mounted) return;
+    final l = AppLocalizations.of(navigatorContext);
+    showDialog<void>(
+      context: navigatorContext,
+      builder: (context) => AlertDialog(
+        title: Text(l.syncFormatNoticeTitle),
+        content: Text(l.syncFormatNoticeBody),
+        actions: [FilledButton(onPressed: () => Navigator.pop(context), child: Text(l.ok))],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// アプリを終了する前に、まだ送っていない変更を同期する。

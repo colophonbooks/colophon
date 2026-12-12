@@ -9,6 +9,7 @@ extension AppLabels on AppLocalizations {
         ReadingStatus.unset => statusUnset,
         ReadingStatus.unread => statusUnread,
         ReadingStatus.reading => statusReading,
+        ReadingStatus.stopped => statusStopped,
         ReadingStatus.finished => statusFinished,
       };
 
